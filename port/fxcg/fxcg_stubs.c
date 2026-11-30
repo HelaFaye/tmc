@@ -35,6 +35,7 @@ const u8* Port_GetMapAssetDataByIndex(u32 assetIndex, u32* size) {
         *size = 0;
     return NULL;
 }
+/* No asset tree: InitializeAnimation falls back on the ROM sprite table. */
 const u8* Port_GetSpriteAnimationData(u16 spriteIndex, u32 animIndex) { (void)spriteIndex; (void)animIndex; return NULL; }
 void Port_LogTextLookup(u32 langIndex, u32 textIndex) { (void)langIndex; (void)textIndex; }
 

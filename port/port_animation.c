@@ -123,6 +123,19 @@ static void FrameZero(Entity* entity) {
     entity->animPtr = p;
 }
 
+/* The animation's frame data straight from the ROM sprite table: the path
+ * every build falls back on, and the only one on the fx-CG50 (no asset
+ * tree; its Port_GetSpriteAnimationData stub returns NULL). */
+static const u8* RomSpriteAnimationData(const SpritePtr* spr, u32 animIndex) {
+    if (spr == NULL || spr->animations == NULL)
+        return NULL;
+    const u8* table = (const u8*)spr->animations;
+    if (!AnimRangeHasBytes(table + (size_t)animIndex * 4u, 4))
+        return NULL;
+    u32 gba = Port_ReadU32(table + (size_t)animIndex * 4u);
+    return gba ? (const u8*)Port_ResolveRomData(gba) : NULL;
+}
+
 /* ------------------------------------------------------------------ */
 /* InitializeAnimation — set up animation from sprite data             */
 /* ------------------------------------------------------------------ */
@@ -141,6 +154,8 @@ void InitializeAnimation(Entity* entity, u32 animIndex) {
         return;
 
     entity->animPtr = (u8*)Port_GetSpriteAnimationData(spriteIdx, animIndex);
+    if (!entity->animPtr)
+        entity->animPtr = (u8*)RomSpriteAnimationData(spr, animIndex);
     if (!entity->animPtr) {
         return;
     }

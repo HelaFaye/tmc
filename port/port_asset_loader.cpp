@@ -1929,8 +1929,6 @@ extern "C" const u8* Port_GetMapAssetDataByIndex(u32 assetIndex, u32* size) {
 }
 
 extern "C" const u8* Port_GetSpriteAnimationData(u16 spriteIndex, u32 animIndex) {
-    if (Port_AssetsRomOnly())
-        return nullptr;
     /* JP ROM: the asset cache's sprite-animation buffers are not region-correct for
      * JP (the asset baseline is USA / JP extraction residual), which made JP entity
      * animPtrs fail FrameZero's bounds check (hundreds of "animPtr outside/overruns
@@ -1938,7 +1936,10 @@ extern "C" const u8* Port_GetSpriteAnimationData(u16 spriteIndex, u32 animIndex)
      * region-correct ROM-resolved gSpritePtrs (the "asset override skipped for JP"
      * gate), so resolve JP animations straight from the ROM below, consistent with
      * that decision, instead of the asset cache. */
-    if (gRomRegion == ROM_REGION_USA && EnsureAssetGroupCache()) {
+    /* TMC_ROM_ONLY: skip the asset cache, use the ROM table below. (Returning
+     * NULL here made every animation absent: the opening scene's script then
+     * waited forever for Link's wake-up animation.) */
+    if (!Port_AssetsRomOnly() && gRomRegion == ROM_REGION_USA && EnsureAssetGroupCache()) {
         if (!gAssetGroupCache.spritePtrsLoaded) {
             Port_LoadSpritePtrsFromAssets();
         }
