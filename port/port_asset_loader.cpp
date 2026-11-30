@@ -1393,7 +1393,7 @@ extern "C" u16 gPaletteBuffer[];
 /* TMC_ROM_ONLY=1: load nothing from the asset tree, so every caller takes
  * its ROM fallback, as the fx-CG50 build (which has no asset loader) does.
  * Used to record the ROM pages that build touches (scripts/fxcg). */
-static bool Port_AssetsRomOnly(void) {
+static bool Port_AssetsRomOnlyAll(void) {
     static int sRomOnly = -1;
     if (sRomOnly < 0) {
         const char* e = getenv("TMC_ROM_ONLY");
@@ -1401,6 +1401,16 @@ static bool Port_AssetsRomOnly(void) {
     }
     return sRomOnly == 1;
 }
+
+/* TMC_ROM_ONLY_ALLOW=<name,...>: in a ROM-only run, still take these asset
+ * classes from the asset tree (to bisect a ROM-fallback difference). */
+static bool Port_AssetsRomOnlyFor(const char* what) {
+    if (!Port_AssetsRomOnlyAll())
+        return false;
+    const char* allow = getenv("TMC_ROM_ONLY_ALLOW");
+    return !(allow && strstr(allow, what));
+}
+#define Port_AssetsRomOnly() Port_AssetsRomOnlyFor(__func__)
 
 extern "C" bool32 Port_LoadPaletteGroupFromAssets(u32 group) {
     if (Port_AssetsRomOnly())
