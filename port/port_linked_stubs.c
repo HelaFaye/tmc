@@ -582,7 +582,7 @@ static u32 TileCollisionLookup(u32 px, u32 py, Entity* entity) {
         return 0;
     }
 
-    u16 row = table[py & 0x0F];
+    u16 row = Port_ReadU16(&table[py & 0x0F]); /* ROM shape rows: little-endian */
     row >>= (0x0F ^ (px & 0x0F));
     return row & 1;
 }

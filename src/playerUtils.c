@@ -3023,7 +3023,7 @@ void sub_0807A750(u32 param_1, u32 param_2, const u8* param_3, u32 param_4) {
             uVar5 = 0x8000 >> (param_1 % 16);
             if (param_4 == 0) {
                 while (index < 0xf) {
-                    if ((ptr[index] & uVar5) == 0) {
+                    if ((GBA_LE16_AT(&ptr[index]) & uVar5) == 0) {
                         break;
                     }
                     index++;
@@ -3031,7 +3031,7 @@ void sub_0807A750(u32 param_1, u32 param_2, const u8* param_3, u32 param_4) {
                 index--;
             } else {
                 while (index > 0) {
-                    if ((ptr[index] & uVar5) == 0) {
+                    if ((GBA_LE16_AT(&ptr[index]) & uVar5) == 0) {
                         break;
                     }
                     index--;
@@ -3040,7 +3040,7 @@ void sub_0807A750(u32 param_1, u32 param_2, const u8* param_3, u32 param_4) {
             }
             gPlayerEntity.base.y.HALF.HI += index - (param_2 % 16);
         } else {
-            uVar5 = ptr[param_2 % 16];
+            uVar5 = GBA_LE16_AT(&ptr[param_2 % 16]);
             if (param_4 == 1) {
                 uVar5 = uVar5 >> ((0xf - index));
                 while (index > 0) {
