@@ -40,6 +40,10 @@ void Fxcg_Update(void) {
     dupdate();
 }
 
+bool Fxcg_RenderFrame(void) {
+    return true;
+}
+
 void Fxcg_Clear(void) {
     dclear(C_BLACK);
 }

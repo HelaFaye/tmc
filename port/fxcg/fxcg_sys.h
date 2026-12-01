@@ -13,6 +13,9 @@ uint16_t Fxcg_ReadButtons(void);
 /* The RGB565 frame being drawn, FXCG_SCREEN_W x FXCG_SCREEN_H. */
 uint16_t* Fxcg_Vram(void);
 void Fxcg_Update(void);
+/* Whether to render this frame (always on the calculator; the host test
+ * harness can skip frames it does not compare). */
+bool Fxcg_RenderFrame(void);
 void Fxcg_Clear(void);
 void Fxcg_ShowMessage(const char* line1, const char* line2);
 /* Start the 60 Hz tick, then block until the next one. */

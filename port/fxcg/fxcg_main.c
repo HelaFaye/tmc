@@ -100,7 +100,8 @@ static void Present(void) {
 /* The game calls this once per frame. */
 void VBlankIntrWait(void) {
     *(vu16*)(gIoMem + REG_OFFSET_KEYINPUT) = (u16)(0x03FF & ~Fxcg_ReadButtons());
-    Present();
+    if (Fxcg_RenderFrame())
+        Present();
     port_hdma_vblank_reset();
     Fxcg_WaitVBlank();
     VBlankIntr();

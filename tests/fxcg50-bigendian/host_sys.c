@@ -64,6 +64,17 @@ uint16_t Fxcg_ReadButtons(void) {
     return held;
 }
 
+/* HOST_RENDER_FROM=n: skip drawing before frame n (much faster replays for
+ * a dump at frame n; the frame hashes before n are then meaningless). */
+bool Fxcg_RenderFrame(void) {
+    static long sFrom = -2;
+    if (sFrom == -2) {
+        const char* e = getenv("HOST_RENDER_FROM");
+        sFrom = e ? strtol(e, NULL, 0) : 0;
+    }
+    return (long)sFrame >= sFrom;
+}
+
 uint16_t* Fxcg_Vram(void) {
     return sVram;
 }
