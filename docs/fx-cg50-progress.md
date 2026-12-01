@@ -126,10 +126,15 @@ differing frame; `HOST_DUMP_FRAME` dumps palettes, OAM, I/O and VRAM for
 a frame.
 
 - **Input scripts:** `input-title.txt` (3,000 frames: title, file select,
-  name entry) matches on every frame. `input-intro.txt` (12,000 frames:
-  new file, save, file view, the intro cutscene and the first rooms)
-  differs on 63 of 12,000 frames (8609-8671) and matches before and after
-  them. Being worked on.
+  name entry), `input-intro.txt` (12,000 frames: new file, save, file view,
+  the intro) and `input-play.txt` (13,700 frames: the intro, Link waking,
+  the stairs, the workshop and the talk with Zelda and the blacksmith)
+  match on every frame (2026-12-01).
+- **Opening scene fixed in every ROM-only build:** sprite animations came
+  only from the asset tree, so with no asset tree (the calculator, or
+  `TMC_ROM_ONLY`) no entity animated and scripts waiting on an animation
+  never finished: Link stayed asleep. Found by bisecting the ROM-only
+  fallbacks (`TMC_ROM_ONLY_ALLOW`).
 - **Fixed so far:** the PPU was never bound to the GBA memories on the
   calculator (black screen); bit-fields get the GBA layout on big-endian
   (`scripts/fxcg/be_bitfields.py`, 47 runs; `Dialog` by hand); I/O, EWRAM
@@ -141,6 +146,9 @@ a frame.
   (`GBA_LE_STRUCT`); room map, tile-type and tile-index arrays are swapped
   to host order as they load, while `subTiles` (copied into tilemaps)
   keeps GBA order; window HDMA tables are built as host halfwords.
+  Later: GBA type puns over byte data (`GBA_LE16_AT`/`GBA_LE32_AT`), sprite
+  sub-entry offsets, collision shape rows, direction masks and slope bits,
+  and every read of the 47 ROM-window symbols declared u16/u32/s16.
 - **32-bit (not byte-order) bugs found on the way:** a native `Font` misread
   as a GBA blob, and room map data landing 4 bytes off; both are now
   fixed, so the 32-bit little-endian build renders Link's house like the

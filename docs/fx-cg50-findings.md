@@ -42,6 +42,18 @@ emulation. Update with every finding.
 - Byte-built HDMA tables and u32-stored/s16-read buffers change meaning.
 - Double swaps: LoadPalettes on data already in gPaletteBuffer.
 - be_bitfields.py skips enum-typed bit-fields (Dialog fixed by hand).
+- ROM-window symbols declared with multi-byte types (47 of 401) are read
+  natively by game code; on big-endian every such read needs GBA_LE16_AT
+  or GBA_LE32_AT. Check new uses against port/fxcg/rom_symbols.ld.
+- Byte tables copied from the ROM into `u8[]` and cast to `u16*`
+  (collision direction masks, slope bits, shape rows) have the same
+  problem.
+- 32-bit: room.c mirrored entity fields to 64-bit-only offsets, writing
+  past the end of a 32-bit entity.
+- ROM-only builds (calculator, TMC_ROM_ONLY) had no sprite animations:
+  check every asset-loader entry point for a ROM fallback.
+- The house exit stays shut until Link has talked to Zelda and the
+  blacksmith (game behaviour, not a bug).
 
 ## Pak coverage
 
