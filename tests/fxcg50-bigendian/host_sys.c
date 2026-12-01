@@ -98,6 +98,7 @@ static void DumpU16(FILE* f, const unsigned short* p, unsigned count) {
 /* Entity state in text, the same on both byte orders (dump-NNNNN.txt). */
 #include "entity.h"
 #include "player.h"
+#include "map.h"
 static void DumpEntity(FILE* f, const char* tag, int i, Entity* e) {
     fprintf(f, "%s%02d kind=%u id=%u type=%u type2=%u act=%u sub=%u x=%d y=%d z=%d spr=%u anim=%u fidx=%u frame=%u fss=%u "
                "offx=%d offy=%d animState=%u ptr=%ld\n",
@@ -113,10 +114,48 @@ static void DumpEntities(void) {
     if (!f)
         return;
     DumpEntity(f, "P", 0, &gPlayerEntity.base);
+    /* The room's map layers, compared by value (byte-order independent). */
+    {
+        extern MapLayer gMapBottom, gMapTop;
+        MapLayer* layers[2] = { &gMapBottom, &gMapTop };
+        for (int l = 0; l < 2; l++) {
+            MapLayer* m = layers[l];
+            unsigned long h[6] = { 0 };
+            for (unsigned i = 0; i < sizeof(m->mapData) / 2; i++) h[0] = h[0] * 31 + m->mapData[i];
+            for (unsigned i = 0; i < sizeof(m->collisionData); i++) h[1] = h[1] * 31 + m->collisionData[i];
+            for (unsigned i = 0; i < sizeof(m->mapDataOriginal) / 2; i++) h[2] = h[2] * 31 + m->mapDataOriginal[i];
+            for (unsigned i = 0; i < sizeof(m->tileTypes) / 2; i++) h[3] = h[3] * 31 + m->tileTypes[i];
+            for (unsigned i = 0; i < sizeof(m->tileIndices) / 2; i++) h[4] = h[4] * 31 + m->tileIndices[i];
+            for (unsigned i = 0; i < sizeof(m->actTiles); i++) h[5] = h[5] * 31 + m->actTiles[i];
+            fprintf(f, "L%d mapData=%08lx collision=%08lx original=%08lx tileTypes=%08lx tileIndices=%08lx act=%08lx\n", l,
+                    h[0] & 0xffffffffUL, h[1] & 0xffffffffUL, h[2] & 0xffffffffUL, h[3] & 0xffffffffUL,
+                    h[4] & 0xffffffffUL, h[5] & 0xffffffffUL);
+        }
+    }
     for (int i = 0; i < MAX_ENTITIES; i++)
         if (gEntities[i].base.kind)
             DumpEntity(f, "E", i, &gEntities[i].base);
     fclose(f);
+}
+
+/* HOST_TRACE_FROM=n: one line per frame from frame n with the player's
+ * movement state (trace.txt), to find where two builds' physics part. */
+static void TracePlayer(void) {
+    static long sFrom = -2;
+    static FILE* sTrace;
+    if (sFrom == -2) {
+        const char* e = getenv("HOST_TRACE_FROM");
+        sFrom = e ? strtol(e, NULL, 0) : -1;
+    }
+    if (sFrom < 0 || (long)sFrame < sFrom)
+        return;
+    if (!sTrace && !(sTrace = fopen("trace.txt", "w")))
+        return;
+    Entity* e = &gPlayerEntity.base;
+    fprintf(sTrace, "%u x=%08x y=%08x z=%08x spd=%d dir=%u col=%04x act=%u sub=%u anim=%u fidx=%u\n", sFrame,
+            (unsigned)e->x.WORD, (unsigned)e->y.WORD, (unsigned)e->z.WORD, e->speed, e->direction, e->collisions,
+            e->action, e->subAction, e->animIndex, e->frameIndex);
+    fflush(sTrace);
 }
 
 static void DumpMemories(void) {
@@ -142,6 +181,7 @@ void Fxcg_Update(void) {
     }
     if ((long)sFrame == sDumpFrame)
         DumpMemories();
+    TracePlayer();
     uint32_t h = 2166136261u;
     for (int i = 0; i < FXCG_SCREEN_W * FXCG_SCREEN_H; i++) {
         h = (h ^ (sVram[i] & 0xFF)) * 16777619u;
