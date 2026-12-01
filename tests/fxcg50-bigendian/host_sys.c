@@ -114,6 +114,16 @@ static void DumpEntities(void) {
     if (!f)
         return;
     DumpEntity(f, "P", 0, &gPlayerEntity.base);
+    {
+        Entity* e = &gPlayerEntity.base;
+        const Hitbox* hb = e->hitbox;
+        fprintf(f, "HB layer=%u colFlags=%u colMask=%u flags=%u hb=%d,%d,%u,%u,%u,%u,%u,%u\n", e->collisionLayer,
+                e->collisionFlags, e->collisionMask, e->flags, hb ? hb->offset_x : 0, hb ? hb->offset_y : 0,
+                hb ? hb->unk2[0] : 0, hb ? hb->unk2[1] : 0, hb ? hb->unk2[2] : 0, hb ? hb->unk2[3] : 0,
+                hb ? hb->width : 0, hb ? hb->height : 0);
+        fprintf(f, "PS flags=%08x framestate=%u dir=%u held=%04x\n", (unsigned)gPlayerState.flags,
+                gPlayerState.framestate, gPlayerState.direction, gPlayerState.playerInput.heldInput);
+    }
     /* The room's map layers, compared by value (byte-order independent). */
     {
         extern MapLayer gMapBottom, gMapTop;
