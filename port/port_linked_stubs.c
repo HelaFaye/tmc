@@ -496,7 +496,6 @@ extern void sub_0807D6D8(u16* mapSpecial, u16* bgBuffer);
  * Local alias for convenient u16 access.
  */
 extern const u8 gUnk_0800275C[64];
-#define gCollisionDirectionMasks ((const u16*)gUnk_0800275C)
 
 /* Collision parameter tables used by extended tile collision lookups. */
 extern const u8 gUnk_080082DC[];
@@ -730,7 +729,7 @@ u32 LinearMoveDirectionOLD(Entity* ent, u32 speed, u32 direction) {
     }
 
     /* Look up collision mask for this direction */
-    u16 colMask = gCollisionDirectionMasks[direction & 0x1F];
+    u16 colMask = Port_ReadU16(&gUnk_0800275C[(direction & 0x1F) * 2]); /* ROM bytes: little-endian */
     u16 masked = collisions & colMask;
 
     /* X movement */

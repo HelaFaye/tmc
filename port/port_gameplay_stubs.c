@@ -166,7 +166,7 @@ static u32 ReadCollisionBitAtPosition(Entity* entity, const u16* slopeTable, u32
         return 0;
     }
 
-    u16 bits = slopeTable[collision - 0x10];
+    u16 bits = GBA_LE16_AT(&slopeTable[collision - 0x10]); /* GBA byte table: little-endian */
 
     u32 xf = roomX & 0xF;
     if (xf >= 4) {
