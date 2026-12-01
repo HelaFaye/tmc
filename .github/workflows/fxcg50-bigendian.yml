@@ -72,8 +72,8 @@ jobs:
           NO_BUILD=1 tests/fxcg50-bigendian/run_compare.sh _assets/baserom.gba 12000 \
             tests/fxcg50-bigendian/input-intro.txt work 100000
 
-      - name: Compare frames (play script: wake-up, stairs, workshop talk)
+      - name: Compare frames (play script: wake-up, workshop talk, out of the house)
         if: steps.assets.outputs.have == 'true'
         run: |
-          NO_BUILD=1 tests/fxcg50-bigendian/run_compare.sh _assets/baserom.gba 13700 \
+          NO_BUILD=1 tests/fxcg50-bigendian/run_compare.sh _assets/baserom.gba 14700 \
             tests/fxcg50-bigendian/input-play.txt work 100000
