@@ -45,7 +45,9 @@ typedef struct {
     u16 gfxTileIndex;
 } FrameGfxData;
 
-typedef struct {
+/* Read in place from the ROM as well as from compiled tables: GBA byte
+ * order either way (GBA_LE_STRUCT). */
+typedef struct GBA_LE_STRUCT {
     u16 palette;
     u8 animIndex;
     u8 unk;

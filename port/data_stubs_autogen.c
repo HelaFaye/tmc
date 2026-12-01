@@ -581,8 +581,7 @@ void Port_InitDataStubs(void) {
         extern u32 Port_TownspersonSpriteLoadPtrsOffset(void);
         u32 off = Port_TownspersonSpriteLoadPtrsOffset();
         for (u32 i = 0; i < 21; i++) {
-            u32 gba_addr;
-            memcpy(&gba_addr, &gRomData[off + i * 4], 4);
+            u32 gba_addr = GBA_LE32_AT(&gRomData[off + i * 4]); /* ROM: little-endian */
             if (gba_addr >= 0x08000000u && gba_addr < 0x08000000u + gRomSize)
                 gUnk_0810B6EC[i] = &gRomData[gba_addr - 0x08000000u];
             else
