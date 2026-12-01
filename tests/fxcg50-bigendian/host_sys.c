@@ -34,14 +34,14 @@ static const char* sRomPath;
 static struct {
     unsigned tick, until;
     uint16_t bit;
-} sInput[256];
+} sInput[2048];
 static int sInputCount;
 
 static void ParseInput(const char* script) {
     static const char* names[] = { "a", "b", "select", "start", "right", "left", "up", "down", "r", "l" };
-    char buf[4096];
+    static char buf[65536];
     snprintf(buf, sizeof(buf), "%s", script);
-    for (char* tok = strtok(buf, ","); tok && sInputCount < 256; tok = strtok(NULL, ",")) {
+    for (char* tok = strtok(buf, ","); tok && sInputCount < 2048; tok = strtok(NULL, ",")) {
         unsigned tick = 0, hold = 1;
         char name[16] = "";
         if (sscanf(tok, "%u:%15[a-z]:%u", &tick, name, &hold) < 2)
