@@ -565,9 +565,18 @@ bool32 LoadExtraSpriteData(Entity* entity, const SpriteLoadData* spriteData) {
     ptr2 = gUnk_020000C0[entity->spriteAnimation[2]].unk_00;
     ptr = spriteData;
 
+#ifdef PC_PORT
+    /* The GBA reads each SpriteLoadData {u16 palette; u8 animIndex; u8 unk}
+     * as one little-endian word; build that word from the fields. */
+#define SLD_WORD(p) ((u32)(p)->palette | ((u32)(p)->animIndex << 16) | ((u32)(p)->unk << 24))
+    for (index = 0; index < 4 && ((SLD_WORD(ptr) >> 16) & 0x3ff); index++) {
+        u32 pal = LoadObjPalette(entity, (SLD_WORD(ptr) << 0x16) >> 0x16);
+        sub_0806FEE8(ptr2, (SLD_WORD(ptr) << 6) >> 0x16, pal, (SLD_WORD(ptr) << 0x10) >> 0x1a);
+#else
     for (index = 0; index < 4 && (((u16*)ptr)[1] & 0x3ff); index++) {
         u32 pal = LoadObjPalette(entity, ((*(u32*)ptr) << 0x16) >> 0x16);
         sub_0806FEE8(ptr2, (*(u32*)ptr << 6) >> 0x16, pal, (*(u32*)ptr << 0x10) >> 0x1a);
+#endif
         if (((u8*)ptr)[3] & 4) {
             sub_0806FEFC(ptr2, entity);
         }
@@ -789,11 +798,20 @@ static bool32 sub_0807007C(struct_gUnk_020000C0* this, u32 param_2) {
 u8* GetSpriteSubEntryOffsetDataPointer(u32 param_1, u32 param_2) {
     uintptr_t val;
     uintptr_t val2;
+#ifdef PC_PORT
+    /* gExtraFrameOffsets is a byte copy of the ROM: little-endian. */
+    val = Port_ReadU16((const u8*)gExtraFrameOffsets + 0x10 + param_1 * 2);
+    val += (uintptr_t)gExtraFrameOffsets;
+    val2 = *(u8*)(val + param_2) * 4;
+    val2 += (uintptr_t)gExtraFrameOffsets;
+    val = Port_ReadU32(gExtraFrameOffsets) + val2;
+#else
     val = ((u16*)(((u8*)gExtraFrameOffsets) + 0x10))[param_1];
     val += (uintptr_t)gExtraFrameOffsets;
     val2 = *(u8*)(val + param_2) * 4;
     val2 += (uintptr_t)gExtraFrameOffsets;
     val = *((u32*)gExtraFrameOffsets) + val2;
+#endif
     return (u8*)val;
 }
 

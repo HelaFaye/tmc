@@ -99,9 +99,9 @@ void LinkHoldingItem_Action1(LinkHoldingItemEntity* this) {
             tmp = GetInventoryValue(super->type);
             ptr = &gItemMetaData[super->type];
             if (tmp == 0) {
-                this->unk_68 = *(u16*)&ptr->textId;
+                this->unk_68 = GBA_LE16_AT(&ptr->textId);
             } else {
-                this->unk_68 = *(u16*)&ptr->unk6;
+                this->unk_68 = GBA_LE16_AT(&ptr->unk6);
             }
             return;
         case 3:

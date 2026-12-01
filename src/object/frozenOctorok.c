@@ -209,7 +209,7 @@ void FrozenOctorok_Action1(FrozenOctorokEntity* this) {
             sub_0809CB70(this, tmp2, tmp1);
             this->unk_7b =
                 ((FrozenOctorokEntity*)super->parent)->unk_7b + gUnk_08123E1C[super->type - 1] + this->unk_79;
-            SetAffineInfo(super, this->unk_76, this->unk_74, *(u16*)&this->unk_7a);
+            SetAffineInfo(super, this->unk_76, this->unk_74, GBA_LE16_AT(&this->unk_7a));
             break;
         case 5:
             SortEntityBelow(super->parent, super);
@@ -228,7 +228,7 @@ void FrozenOctorok_Action1(FrozenOctorokEntity* this) {
             tmp2 = (u8) - (((FrozenOctorokEntity*)super->parent)->unk_7b + 0x80);
             sub_0809CB70(this, tmp2, tmp1);
             this->unk_7b = ((FrozenOctorokEntity*)super->parent)->unk_7b;
-            SetAffineInfo(super, this->unk_76, this->unk_74, *(u16*)&this->unk_7a);
+            SetAffineInfo(super, this->unk_76, this->unk_74, GBA_LE16_AT(&this->unk_7a));
             return;
         case 0:
             if (CheckFlags(OUGONTEKI_G)) {
@@ -247,11 +247,11 @@ void FrozenOctorok_Action1(FrozenOctorokEntity* this) {
                     }
                 }
             }
-            SetAffineInfo(super, this->unk_76, this->unk_74, *(u16*)&this->unk_7a);
+            SetAffineInfo(super, this->unk_76, this->unk_74, GBA_LE16_AT(&this->unk_7a));
             break;
         case 6:
             CopyPosition(super->parent, super);
-            SetAffineInfo(super, this->unk_76, this->unk_74, *(u16*)&this->unk_7a);
+            SetAffineInfo(super, this->unk_76, this->unk_74, GBA_LE16_AT(&this->unk_7a));
             break;
         case 7:
             if (gRoomControls.camera_target != super) {

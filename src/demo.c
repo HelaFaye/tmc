@@ -197,25 +197,25 @@ void sub_080A30AC(void) {
         sub_080ADA04(&gOamCmd, Port_ResolveRomData(0x08A068B3u + off8));
     }
 #else
-    offset = *(u32*)gUnk_08A068BF;
+    offset = GBA_LE32_AT(gUnk_08A068BF);
     ptr = gUnk_08A068BF - 0xc;
     sub_080ADA04(&gOamCmd, ptr + offset);
     gOamCmd.x = -0xc0 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(ptr + 4));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(ptr + 4));
     gOamCmd.x = -0x58 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(ptr + 8));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(ptr + 8));
     gOamCmd.x = 0x10 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(gUnk_08A068BF));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(gUnk_08A068BF));
     gOamCmd.x = 0x78 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(ptr + 4));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(ptr + 4));
     gOamCmd.x = 0xe0 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(ptr + 8));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(ptr + 8));
     gOamCmd.x = 0x148 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(gUnk_08A068BF));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(gUnk_08A068BF));
     gOamCmd.x = 0x1b0 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(ptr + 4));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(ptr + 4));
     gOamCmd.x = 0x218 - unk_0x10;
-    sub_080ADA04(&gOamCmd, ptr + *(u32*)(ptr + 8));
+    sub_080ADA04(&gOamCmd, ptr + GBA_LE32_AT(ptr + 8));
 #endif
 }
 

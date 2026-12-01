@@ -165,7 +165,7 @@ void sub_080AC510(GyorgTailEntity* this) {
         super->frameIndex = gUnk_0812A9BA[super->type * 3 + super->type2 - 1];
         super->spriteSettings.draw = 1;
         super->collisionLayer = 2;
-        if (*(u16*)&super->type == 0x300) {
+        if (GBA_LE16_AT(&super->type) == 0x300) {
             super->hitbox = (Hitbox*)&gHitbox_21;
         }
     }

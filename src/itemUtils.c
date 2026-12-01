@@ -76,9 +76,9 @@ u32 GiveItem(Item item, u32 param_2) {
     metaData = &gItemMetaData[item];
 
     if (uVar4 == 0) {
-        result = *(u16*)&metaData->textId;
+        result = GBA_LE16_AT(&metaData->textId);
     } else {
-        result = *(u16*)&metaData->unk6;
+        result = GBA_LE16_AT(&metaData->unk6);
     }
     if (!ItemIsBottle(item)) {
         PutItemOnSlot(item);

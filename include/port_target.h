@@ -56,4 +56,26 @@
 #define GBA_U16_PAIR(lo, hi) (*(unsigned short*)&(lo))
 #endif
 
+/* A GBA-code type pun that reads (or writes) a multi-byte value over bytes
+ * laid out as on the GBA: adjacent u8 fields, ROM data, byte tables. The GBA
+ * sees a little-endian value, so do the same on big-endian hosts; little-
+ * endian builds keep the original expression. */
+#ifdef TMC_BE
+#define GBA_LE16_AT(p) ((unsigned short)(((const unsigned char*)(p))[0] | (((const unsigned char*)(p))[1] << 8)))
+#define GBA_LE32_AT(p)                                                                                       \
+    ((unsigned int)(((const unsigned char*)(p))[0] | (((const unsigned char*)(p))[1] << 8) |                \
+                    (((const unsigned char*)(p))[2] << 16) | ((unsigned int)((const unsigned char*)(p))[3] << 24)))
+#define GBA_LE32_SET(p, v)                                                                                   \
+    do {                                                                                                     \
+        unsigned int v_ = (unsigned int)(v);                                                                 \
+        unsigned char* p_ = (unsigned char*)(p);                                                             \
+        p_[0] = (unsigned char)v_, p_[1] = (unsigned char)(v_ >> 8);                                         \
+        p_[2] = (unsigned char)(v_ >> 16), p_[3] = (unsigned char)(v_ >> 24);                                \
+    } while (0)
+#else
+#define GBA_LE16_AT(p) (*(const unsigned short*)(p))
+#define GBA_LE32_AT(p) (*(const unsigned int*)(p))
+#define GBA_LE32_SET(p, v) (*(unsigned int*)(p) = (unsigned int)(v))
+#endif
+
 #endif /* PORT_TARGET_H */

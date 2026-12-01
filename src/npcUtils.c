@@ -439,7 +439,7 @@ void ShowNPCDialogue(Entity* ent, const Dialog* dia) {
     temp &= 0xf;
     switch (temp) {
         case DIALOG_SET_FLAG:
-            uVar3 = (int)*(u32*)dia;
+            uVar3 = (int)GBA_LE32_AT(dia);
             temp = (s32)uVar3 >> 0xc & 0xf;
             uVar3 = uVar3 & 0xfff;
             isFlagSet = FALSE;
@@ -464,7 +464,7 @@ void ShowNPCDialogue(Entity* ent, const Dialog* dia) {
             }
             break;
         case DIALOG_TOGGLE_FLAG:
-            uVar3 = (int)*(u32*)dia;
+            uVar3 = (int)GBA_LE32_AT(dia);
             uVar4 = (s32)uVar3 >> 0xc & 0xf;
             uVar3 = uVar3 & 0xfff;
             isFlagSet = 0;
@@ -501,7 +501,7 @@ void ShowNPCDialogue(Entity* ent, const Dialog* dia) {
             }
             break;
         case DIALOG_CHECK_FLAG:
-            uVar3 = (int)*(u32*)dia;
+            uVar3 = (int)GBA_LE32_AT(dia);
             uVar4 = (s32)uVar3 >> 0xc & 0xf;
             uVar3 = uVar3 & 0xfff;
             isFlagSet = FALSE;

@@ -1138,7 +1138,7 @@ void VaatiWrathType1(VaatiWrathEntity* this) {
     if (super->subAction == 0) {
         GetNextFrame(super);
     }
-    if ((*(u32*)&super->animIndex & 0x8000ff) == 0x80000c) {
+    if ((GBA_LE32_AT(&super->animIndex) & 0x8000ff) == 0x80000c) {
         InitializeAnimation(super, 0xc);
         super->frameDuration = (Random() & 0x78) + 0x78;
     }

@@ -174,7 +174,7 @@ void ObjectA8_Action3(ObjectA8Entity* this) {
 }
 
 void ObjectA8_Action4(ObjectA8Entity* this) {
-    if (*(u16*)&super->child->kind != 0xb08) {
+    if (GBA_LE16_AT(&super->child->kind) != 0xb08) {
         ItemOnGround_SetFlagAndDelete(super, FALSE);
     } else {
         CopyPosition(super->child, super);

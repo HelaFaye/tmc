@@ -154,7 +154,7 @@ void sub_08076A88(ItemBehavior* this, u32 index) {
             return;
         }
         ptr = gUnk_0811BE38;
-        if ((*(u16*)&ptr[(gPlayerEntity.base.animationState & 0xfe)] & gPlayerState.playerInput.heldInput) == 0) {
+        if ((GBA_LE16_AT(&ptr[(gPlayerEntity.base.animationState & 0xfe)]) & gPlayerState.playerInput.heldInput) == 0) {
             this->direction = (this->playerAnimationState & 0xe) * 4;
             if ((gPlayerState.direction != DIR_NONE) && (gPlayerState.direction != this->direction)) {
                 if (((gPlayerState.direction - this->direction) & (0x3 | DIR_DIAGONAL | DirectionNorth | DirectionEast |

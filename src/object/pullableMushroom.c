@@ -147,7 +147,7 @@ void sub_0808ABC4(PullableMushroomEntity* this) {
         if (tmp != 0) {
             tmp -= 6;
         }
-        this->unk_70 = (*(u16*)ptr);
+        this->unk_70 = GBA_LE16_AT(ptr);
         super->x.HALF.HI = (s16)ptr[2] + super->parent->x.HALF.HI;
         super->y.HALF.HI = (s16)ptr[3] + super->parent->y.HALF.HI;
         if (super->animationState & 1) {

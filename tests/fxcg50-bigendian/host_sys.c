@@ -95,7 +95,32 @@ static void DumpU16(FILE* f, const unsigned short* p, unsigned count) {
         fwrite(b, 2, 1, f);
     }
 }
+/* Entity state in text, the same on both byte orders (dump-NNNNN.txt). */
+#include "entity.h"
+#include "player.h"
+static void DumpEntity(FILE* f, const char* tag, int i, Entity* e) {
+    fprintf(f, "%s%02d kind=%u id=%u type=%u type2=%u act=%u sub=%u x=%d y=%d z=%d spr=%u anim=%u fidx=%u frame=%u fss=%u "
+               "offx=%d offy=%d animState=%u ptr=%ld\n",
+            tag, i, e->kind, e->id, e->type, e->type2, e->action, e->subAction, e->x.HALF.HI, e->y.HALF.HI,
+            e->z.HALF.HI, (unsigned)e->spriteIndex, e->animIndex, e->frameIndex, e->frame, e->frameSpriteSettings,
+            e->spriteOffsetX, e->spriteOffsetY, e->animationState,
+            e->animPtr ? (long)((const unsigned char*)e->animPtr - gRomData) : -1L);
+}
+static void DumpEntities(void) {
+    char name[64];
+    snprintf(name, sizeof(name), "dump-%05u.txt", sFrame);
+    FILE* f = fopen(name, "w");
+    if (!f)
+        return;
+    DumpEntity(f, "P", 0, &gPlayerEntity.base);
+    for (int i = 0; i < MAX_ENTITIES; i++)
+        if (gEntities[i].base.kind)
+            DumpEntity(f, "E", i, &gEntities[i].base);
+    fclose(f);
+}
+
 static void DumpMemories(void) {
+    DumpEntities();
     char name[64];
     snprintf(name, sizeof(name), "dump-%05u.bin", sFrame);
     FILE* f = fopen(name, "wb");

@@ -699,8 +699,14 @@ void sub_080626E0(Entity* this, ScriptExecutionContext* context) {
         context->unk_18++;
         context->unk_19 = 10;
         context->postScriptActions |= 2;
+#ifdef PC_PORT
+        /* The GBA reads the s32's low half, then its high half. */
+        sVar1 = (s16)context->intVariable;
+        context->x.HALF.HI = gRoomControls.origin_x + (u16)((u32)context->intVariable >> 16);
+#else
         sVar1 = *(s16*)&context->intVariable;
         context->x.HALF.HI = gRoomControls.origin_x + *((u16*)&context->intVariable + 1);
+#endif
         context->y.HALF.HI = gRoomControls.origin_y + sVar1;
     }
     if (--context->unk_19 == 0) {

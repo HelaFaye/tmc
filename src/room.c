@@ -244,7 +244,7 @@ void RegisterRoomEntity(Entity* ent, const EntityData* dat) {
          * GenericEntity's pre-union padding (0xAC-0xAF), so cutscene
          * entities are unaffected — StartCutscene's later 8-byte
          * scriptContext write at 0xB0 supersedes it. */
-        if (kind != ENEMY) {
+        if (PORT_PTR64 && kind != ENEMY) { /* 0xAC is past a 32-bit entity's end */
             *(u16*)((u8*)ent + 0xAC) = (u16)(spritePtr & 0xFFFF);
             *(u16*)((u8*)ent + 0xAE) = (u16)(spritePtr >> 16);
         }

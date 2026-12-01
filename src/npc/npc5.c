@@ -367,7 +367,7 @@ void ZeldaSetAnim(NPC5Entity* this, u32 param) {
 }
 
 void ZeldaUpdateAnim(Entity* this) {
-    if (((*(u32*)&this->animIndex & 0x80ff00) == 0x800100) && (this->animIndex < 4)) {
+    if (((GBA_LE32_AT(&this->animIndex) & 0x80ff00) == 0x800100) && (this->animIndex < 4)) {
         InitAnimationForceUpdate(this, (this->animationState >> 1));
         this->frameDuration = (Random() & 0x7f) + 0x80;
     } else {

@@ -410,7 +410,7 @@ void BladeBrothers_GetScroll(Entity* this) {
 
 void sub_08068C8C(Entity* this, ScriptExecutionContext* context) {
     const u8* arr = gUnk_0811162B + 0xd;
-    context->condition = *(u32*)(arr + this->timer * 4);
+    context->condition = GBA_LE32_AT(arr + this->timer * 4);
 }
 
 void sub_08068CA0(Entity* this, ScriptExecutionContext* context) {

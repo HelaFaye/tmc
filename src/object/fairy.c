@@ -179,7 +179,7 @@ void Fairy_Action2(FairyEntity* this) {
 }
 
 void Fairy_Action3(FairyEntity* this) {
-    if (*(u16*)&super->child->kind != 0x308) {
+    if (GBA_LE16_AT(&super->child->kind) != 0x308) {
         ItemOnGround_SetFlagAndDelete(super, FALSE);
     } else {
         CopyPosition(super->child, super);

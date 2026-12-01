@@ -217,7 +217,7 @@ bool32 sub_0808FC5C(PushableFurnitureEntity* this) {
             return TRUE;
         }
         bVar2 = FALSE;
-        if (*(u16*)&super->type == 0x101) {
+        if (GBA_LE16_AT(&super->type) == 0x101) {
             if (super->y.HALF.HI == this->unk_7e) {
                 bVar2 = TRUE;
             }
