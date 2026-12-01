@@ -739,7 +739,7 @@ void CutsceneMiscObject_Type14(CutsceneMiscObjectEntity* this) {
                 this->py = super->y.HALF.HI;
                 this->pz = 0;
                 this->off = gUnk_08122AE0[super->type2];
-                ChangeObjPalette(super, gUnk_08122AE8[super->type2]);
+                ChangeObjPalette(super, GBA_LE16_AT(&gUnk_08122AE8[super->type2]));
                 sub_0807DD64(super);
                 InitializeAnimation(super, super->type2 + 2);
                 sub_08095754(this);
@@ -1138,7 +1138,7 @@ void CutsceneMiscObject_Type28(CutsceneMiscObjectEntity* this) {
 
 void sub_08095D30(CutsceneMiscObjectEntity* this, u32 a2) {
     if (a2 != 0)
-        ChangeObjPalette(super, gUnk_08122B00[a2] & ~0x80);
+        ChangeObjPalette(super, GBA_LE16_AT(&gUnk_08122B00[a2]) & ~0x80);
 }
 
 void sub_08095D54(CutsceneMiscObjectEntity* this, ScriptExecutionContext* ctx) {
@@ -1224,7 +1224,7 @@ void sub_08095EAC(Entity* this, ScriptExecutionContext* ctx) {
             a = 0x8;
             b = 0xF;
             vel = Q_16_16(4);
-            speed = gUnk_08122B0E[Random() & 7];
+            speed = (s16)GBA_LE16_AT(&gUnk_08122B0E[Random() & 7]);
             e->type2 = -1;
         }
 
@@ -1362,7 +1362,7 @@ void sub_080961B0(CutsceneMiscObjectEntity* this) {
         if (e != NULL) {
             CopyPosition(super, e);
             e->direction = 32 * i;
-            e->speed = (Random() & 0x1F0) + gUnk_08122B1E[i];
+            e->speed = (Random() & 0x1F0) + GBA_LE16_AT(&gUnk_08122B1E[i]);
         }
     }
 }

@@ -265,8 +265,8 @@ void sub_08057450(LightRayManager* this) {
         u16* ptr = &gUnk_085B4180[(this->unk_23 << 4)];
 
         for (index = 0, ptr = ptr + 7; index <= 3; index++) {
-            SetColor(index + 0x87, *(ptr + index));
-            SetColor(index + 0x8c, *(ptr + index + 5));
+            SetColor(index + 0x87, GBA_LE16_AT(ptr + index));
+            SetColor(index + 0x8c, GBA_LE16_AT(ptr + index + 5));
         }
 
         this->unk_23 = (this->unk_23 + 1) & 3;

@@ -1278,7 +1278,7 @@ void ScriptCommand_SetPlayerAnimation(Entity* entity, ScriptExecutionContext* co
 }
 
 void ScriptCommand_0807E8E4(Entity* entity, ScriptExecutionContext* context) {
-    u32 tmp = (gUnk_08016984 & 0x3FF);
+    u32 tmp = (GBA_LE16_AT(&gUnk_08016984) & 0x3FF);
     u32 tmp2;
     gPlayerEntity.base.animationState = tmp2 = (SCRIPT_U16(context->scriptInstructionPointer, 0) - tmp) << 1;
 }

@@ -173,7 +173,7 @@ void sub_08064CD8(Entity* this) {
             tmp = 0;
         }
     }
-    MessageNoOverlap(gUnk_0810FA54[tmp], this);
+    MessageNoOverlap(GBA_LE16_AT(&gUnk_0810FA54[tmp]), this);
 }
 
 void sub_08064D08(Entity* this) {

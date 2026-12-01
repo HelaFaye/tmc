@@ -249,7 +249,7 @@ void sub_08061E90(TownspersonEntity* this, ScriptExecutionContext* context) {
         }
         super->direction = (u8)animIndex;
         super->animationState = GetAnimationStateForDirection8(animIndex);
-        super->speed = gUnk_0810B74A[super->type];
+        super->speed = GBA_LE16_AT(&gUnk_0810B74A[super->type]);
     }
     animIndex = (super->animationState >> 1) + 4;
     if (animIndex != super->animIndex) {
@@ -308,7 +308,7 @@ void sub_08061FE4(Entity* this) {
 }
 
 void sub_08061FF4(Entity* this) {
-    MessageNoOverlap(gUnk_0810B790[this->type], this);
+    MessageNoOverlap(GBA_LE16_AT(&gUnk_0810B790[this->type]), this);
 }
 
 void sub_0806200C(Entity* this) {
@@ -324,7 +324,7 @@ void sub_0806200C(Entity* this) {
             index = 1;
         }
     }
-    MessageNoOverlap(gUnk_0810B7BA[index], this);
+    MessageNoOverlap(GBA_LE16_AT(&gUnk_0810B7BA[index]), this);
 }
 
 void sub_08062048(Entity* this) {

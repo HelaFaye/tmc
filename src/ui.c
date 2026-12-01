@@ -922,7 +922,7 @@ void EzloNagUIElement_Action0(UIElement* element) {
 }
 
 void EzloNagUIElement_Action1(UIElement* element) {
-    u32 tmp = gUnk_080C9058[element->unk_6++];
+    u32 tmp = GBA_LE16_AT(&gUnk_080C9058[element->unk_6++]);
     sub_0805ECEC(0, tmp, tmp, 0);
     if (tmp == 0) {
         element->action = 2;

@@ -195,7 +195,7 @@ void sub_080762D8(ItemBehavior* this, u32 index) {
 
             sub_08076088(this, this->field_0x18, index);
         } else {
-            if (gPlayerState.playerInput.heldInput & gUnk_0811BE40[gPlayerEntity.base.animationState >> 1]) {
+            if (gPlayerState.playerInput.heldInput & GBA_LE16_AT(&gUnk_0811BE40[gPlayerEntity.base.animationState >> 1])) {
                 if (gPlayerEntity.base.subtimer < 6) {
                     gPlayerEntity.base.subtimer++;
                     return;

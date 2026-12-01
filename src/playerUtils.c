@@ -3802,9 +3802,10 @@ void RestorePrevTileEntity(u32 tilePos, u32 layer) {
     }
 }
 
+/* param_1 is GBA-order data (ROM lists; cloud.c's table is stored that way). */
 void sub_0807BB68(const s16* param_1, u32 basePosition, u32 layer) {
-    while (param_1[0] != -1) {
-        SetTileType((u16)param_1[0], basePosition + param_1[1], layer);
+    while ((s16)GBA_LE16_AT(&param_1[0]) != -1) {
+        SetTileType(GBA_LE16_AT(&param_1[0]), basePosition + (s16)GBA_LE16_AT(&param_1[1]), layer);
         param_1 += 2;
     }
 }

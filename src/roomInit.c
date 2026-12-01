@@ -315,7 +315,7 @@ void sub_StateChange_HouseInteriors1_PostOffice(void) {
     j = 0;
     itemArr = &gUnk_080D64F8;
     for (i = 7; i >= 0; i--) {
-        itemID = *itemArr;
+        itemID = GBA_LE16_AT(itemArr);
         itemArr++;
         if (GetInventoryValue(itemID)) {
             j++;
@@ -325,8 +325,8 @@ void sub_StateChange_HouseInteriors1_PostOffice(void) {
         flagArr = &gUnk_080D6508;
         i = 0;
         while (i < j) {
-            if (CheckLocalFlag(*flagArr) == 0) {
-                SetLocalFlag(*flagArr);
+            if (CheckLocalFlag(GBA_LE16_AT(flagArr)) == 0) {
+                SetLocalFlag(GBA_LE16_AT(flagArr));
                 ClearLocalFlag(BILL01_TESSIN_RESERVED);
                 SetLocalFlag(BILL01_TESSIN_BRANDNEW);
                 break;
@@ -3758,8 +3758,8 @@ void sub_0804D7EC(void) {
     u16* tilePos;
 
     tilePos = &gUnk_080EAE00;
-    while (*tilePos != 0) {
-        temp = *tilePos;
+    while (GBA_LE16_AT(tilePos) != 0) {
+        temp = GBA_LE16_AT(tilePos);
         tilePos++;
         SetTileType(SPECIAL_TILE_114, temp, LAYER_BOTTOM);
     }
@@ -3770,8 +3770,8 @@ void sub_0804D810(void) {
     u16* puVar2;
 
     puVar2 = &gUnk_080EAE00;
-    while (*puVar2 != 0) {
-        uVar1 = *puVar2;
+    while (GBA_LE16_AT(puVar2) != 0) {
+        uVar1 = GBA_LE16_AT(puVar2);
         puVar2++;
         RestorePrevTileEntity(uVar1, 1);
     }
@@ -4587,26 +4587,26 @@ void sub_0804E150(void) {
 
     pTileData = gUnk_080EED2C;
     uVar3 = 1 << gSave.global_progress;
-    for (; pTileData[1] != 0; pTileData += 3) {
-        if ((pTileData[0] & uVar3) != 0) {
-            SetTile(pTileData[2], pTileData[1], LAYER_BOTTOM);
+    for (; GBA_LE16_AT(&pTileData[1]) != 0; pTileData += 3) {
+        if ((GBA_LE16_AT(&pTileData[0]) & uVar3) != 0) {
+            SetTile(GBA_LE16_AT(&pTileData[2]), GBA_LE16_AT(&pTileData[1]), LAYER_BOTTOM);
         }
     }
     if (CheckLocalFlagB(SHOP05_OPEN) == 0) {
         pTileData = gUnk_080EED7A;
         uVar3 = 1 << gSave.global_progress;
-        for (; pTileData[0] != 0; pTileData += 3) {
-            if ((pTileData[0] & uVar3) != 0) {
-                SetTile(pTileData[2], pTileData[1], LAYER_BOTTOM);
+        for (; GBA_LE16_AT(&pTileData[0]) != 0; pTileData += 3) {
+            if ((GBA_LE16_AT(&pTileData[0]) & uVar3) != 0) {
+                SetTile(GBA_LE16_AT(&pTileData[2]), GBA_LE16_AT(&pTileData[1]), LAYER_BOTTOM);
             }
         }
     }
     if (CheckGlobalFlag(MIZUKAKI_START) == 0) {
         pTileData = gUnk_080EED8C;
         uVar3 = 1 << gSave.global_progress;
-        for (; pTileData[0] != 0; pTileData += 3) {
-            if ((pTileData[0] & uVar3) != 0) {
-                SetTile(pTileData[2], pTileData[1], LAYER_BOTTOM);
+        for (; GBA_LE16_AT(&pTileData[0]) != 0; pTileData += 3) {
+            if ((GBA_LE16_AT(&pTileData[0]) & uVar3) != 0) {
+                SetTile(GBA_LE16_AT(&pTileData[2]), GBA_LE16_AT(&pTileData[1]), LAYER_BOTTOM);
             }
         }
     }
