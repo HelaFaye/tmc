@@ -140,8 +140,45 @@ int main(void) {
             if (fseek(f, off, SEEK_SET) == 0 && fread(sBuf, 1, BLOCK, f) == BLOCK)
                 ok++;
         }
-        fclose(f);
         Log("RANDOM_READS_OK=%lu/2000\n", ok);
+        /* Save what we have: the next stage may reset the calculator. */
+        {
+            FILE* r0 = fopen(REPORT, "w");
+            if (r0) {
+                fwrite(sLog, 1, sLen, r0);
+                static const char kStage3[] = "STAGE3=STARTED (a reset here means fread into upper DRAM fails)\n";
+                fwrite(kStage3, 1, sizeof(kStage3) - 1, r0);
+                fclose(r0);
+            }
+        }
+
+        /* 3: fread straight into upper DRAM (P1), as Picori's pager did:
+         * sequential 4 KiB reads into rotating destinations, then random
+         * reads. The data is checked against a copy read into add-in RAM. */
+        Status("reads INTO upper DRAM");
+        unsigned long into = 0, mismatch = 0;
+        rewind(f);
+        for (uint32_t i = 0; i < 1500; i++) {
+            uint8_t* dst = (uint8_t*)(uintptr_t)(0x8c600000u + (i % 256) * BLOCK);
+            long off = (long)i * BLOCK;
+            if (fseek(f, off, SEEK_SET) != 0 || fread(dst, 1, BLOCK, f) != BLOCK)
+                break;
+            if (fseek(f, off, SEEK_SET) != 0 || fread(sBuf, 1, BLOCK, f) != BLOCK)
+                break;
+            if (memcmp(dst, sBuf, BLOCK))
+                mismatch++;
+            into++;
+        }
+        for (int i = 0; i < 1000; i++) {
+            x = x * 1103515245u + 12345u;
+            long off = (long)((x >> 8) % (total > BLOCK ? total - BLOCK : 1));
+            uint8_t* dst = (uint8_t*)(uintptr_t)(0x8c658000u + (uint32_t)(i % 300) * BLOCK + (x & 0x7fc));
+            if (fseek(f, off, SEEK_SET) != 0 || fread(dst, 1, 2048, f) != 2048)
+                break;
+            into++;
+        }
+        Log("STAGE3 INTO_UPPER_DRAM_READS=%lu DATA_MISMATCH=%lu\n", into, mismatch);
+        fclose(f);
         uint32_t bad2 = Verify(&fa, &fg);
         Log("RANDOM_BAD_WORDS=%u FIRST=%08X GOT=%08X WANT=%08X\n", (unsigned)bad2, (unsigned)fa, (unsigned)fg,
             (unsigned)Pattern(fa));

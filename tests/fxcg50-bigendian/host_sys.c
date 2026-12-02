@@ -13,6 +13,7 @@
 #include "fxcg_sys.h"
 
 #include <fcntl.h>
+#include <stdarg.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,6 +74,16 @@ bool Fxcg_RenderFrame(void) {
         sFrom = e ? strtol(e, NULL, 0) : 0;
     }
     return (long)sFrame >= sFrom;
+}
+
+/* The calculator's boot log goes to stderr here. */
+void Fxcg_BootLog(const char* fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    fprintf(stderr, "[bootlog] ");
+    vfprintf(stderr, fmt, ap);
+    fputc('\n', stderr);
+    va_end(ap);
 }
 
 uint16_t* Fxcg_Vram(void) {

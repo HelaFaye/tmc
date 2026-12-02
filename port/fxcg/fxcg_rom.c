@@ -74,7 +74,11 @@ static uint32_t* sOffset;
 static uint16_t* sStored;
 static uint16_t* sBaseline;
 static uint32_t sBaselineCount;
-static uint8_t sPacked[PAGE_SIZE];
+/* Every fread from the pak lands here first, never in a frame. The game's
+ * BSS (and so this file's statics) is in upper DRAM; on hardware Picori
+ * reset while reading pages straight into it, while reads into add-in RAM
+ * (both probes) worked. Allocated from gint's heap, which is in add-in RAM. */
+static uint8_t* sPacked;
 
 static uint32_t Le32(const uint8_t* p) {
     return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
@@ -100,10 +104,12 @@ bool Fxcg_RomOpenPak(const char* path) {
     uint32_t pages = Le32(h + 12), rooms = Le32(h + 16), baseline = Le32(h + 20), manifests = Le32(h + 24);
     if (sRomSize > ROM_PAGES * PAGE_SIZE || pages > ROM_PAGES || baseline > pages)
         return Fail("Picori.pak is larger than a 16 MB ROM.");
+    if (!sPacked)
+        sPacked = malloc(PAGE_SIZE);
     sOffset = malloc(pages * sizeof(uint32_t));
     sStored = malloc(pages * sizeof(uint16_t));
     sBaseline = malloc((baseline ? baseline : 1) * sizeof(uint16_t));
-    if (!sOffset || !sStored || !sBaseline)
+    if (!sPacked || !sOffset || !sStored || !sBaseline)
         return Fail("Out of memory for the pak index.");
     memset(sSlot, 0xFF, sizeof(sSlot));
     for (uint32_t i = 0; i < pages; i++) {
@@ -145,9 +151,11 @@ static bool ReadPage(uint32_t page, uint8_t* out) {
     }
     uint16_t stored = sStored[slot];
     if (fseek(sPak, (long)(sDataStart + sOffset[slot]), SEEK_SET) != 0 ||
-        fread(stored == PAGE_SIZE ? out : sPacked, 1, stored, sPak) != stored)
+        fread(sPacked, 1, stored, sPak) != stored)
         return Fail("Reading Picori.pak failed.");
-    if (stored != PAGE_SIZE && cglink_inflate(sPacked, stored, out, PAGE_SIZE) != (long)PAGE_SIZE)
+    if (stored == PAGE_SIZE)
+        memcpy(out, sPacked, PAGE_SIZE);
+    else if (cglink_inflate(sPacked, stored, out, PAGE_SIZE) != (long)PAGE_SIZE)
         return Fail("A page in Picori.pak does not decompress.");
     return true;
 #endif
