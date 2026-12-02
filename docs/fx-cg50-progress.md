@@ -6,12 +6,40 @@ startup working-set finding and test sequence are in
 [`fx-cg50-d1-paging-spike.md`](fx-cg50-d1-paging-spike.md). Update this file
 with every step that changes what is known.
 
+
+### 2026-12-02: big-endian host harness and current verification
+
+The first big-endian workflow failures were caused by an unquoted YAML step
+name containing `script: house`. Quoting the scalar in commit `9162ce1`
+restored workflow parsing and job creation.
+
+The first real host compile then exposed unresolved
+`Fxcg_BootLogStart()`/`Fxcg_BootLogFlush()` symbols. The endian harness
+intentionally excludes Gint's `fxcg_sys.c`; its host stand-in
+`tests/fxcg50-bigendian/host_sys.c` implemented `Fxcg_BootLog()` but omitted
+the explicit start/flush lifecycle functions. Commit `77c36da` adds no-op
+host lifecycle functions because host logging writes immediately to stderr.
+
+Verified: push workflow
+[46886334678](https://github.com/HelaFaye/tmc/actions/runs/46886334678)
+passed and built both little-endian i686 and big-endian PowerPC executables
+from 655 files. Private-ROM frame comparisons were skipped because
+`ASSETS_TOKEN`/`ASSETS_REPO` are not configured; compile/link is proven,
+runtime frame parity is not.
+
+The mGBA collector also passed on the same head in
+[46886345729](https://github.com/HelaFaye/tmc/actions/runs/46886345729),
+including the synthetic-ROM `GBALoadMultiple()` runtime counter test.
+Current-head multi-platform and emulator workflows remain in progress:
+[CI Build 46886345739](https://github.com/HelaFaye/tmc/actions/runs/46886345739)
+and [fx-CG50 emulator 46886345913](https://github.com/HelaFaye/tmc/actions/runs/46886345913).
+
 ## Status
 
 | Phase | State |
 |---|---|
 | 0. Measure and set up | ROM working set measured (590 validated rooms); SH-4 toolchain and 623/623 source compile verified; code size measured (about 1.0 MB); upper 3,200 KiB DRAM passed RAMCheck v2 on OS 3.20.0202. Device I/O/baud measurements and the D7 RAM-loader spike remain open; corrected PCPK rebuild remains pending |
-| 1. The game on the calculator | **Current focus.** D1 pager implemented (`TMC_FXCG_D1_PAGER=ON`; see `fx-cg50-d1-pager.md`), host-tested, and passing both synthetic and PCPK pager probes in the emulator MMU extension. The aligned descriptor-based pak reader is awaiting physical-calculator stress validation. The D1 hardware build failed because the cglink include path was coupled to BOOTLOG; the current work branch fixes that dependency. Default build stays fail-closed. Big-endian validation and room `0x8a:0x02` remain open. |
+| 1. The game on the calculator | **Current focus.** D1 pager implemented (`TMC_FXCG_D1_PAGER=ON`; see `fx-cg50-d1-pager.md`), host-tested, and passing both synthetic and PCPK pager probes in the emulator MMU extension. The aligned descriptor-based pak reader is awaiting physical-calculator stress validation. The D1 hardware build failed because the cglink include path was coupled to BOOTLOG; the current work branch fixes that dependency. Default build stays fail-closed. Big-/little-endian 32-bit host compile and link now pass; runtime frame parity still needs private ROM assets. Room `0x8a:0x02` remains open. |
 | 2. Launcher and ESP32 preloading | Link library and preload simulation done (fxLauncher `lib/cglink`); firmware and launcher not started, deliberately deferred until Phase 1 is playable |
 | 3-6 | Not started |
 
@@ -30,7 +58,7 @@ implementation against a synthetic ROM, then checks that three selected
 registers receive their expected words and that each aligned start address
 (`0x100`, `0x104`, and `0x108`) is counted exactly once. The corrected
 test and complete mGBA collector self-test pass in CI run
-[46882468875](https://github.com/HelaFaye/tmc/actions/runs/46882468875).
+[46886345729](https://github.com/HelaFaye/tmc/actions/runs/46886345729).
 
 A native PC-port replay feeder was added at the main loop's ReadKeyInput()
 boundary. It consumes normalized little-endian uint16 key masks from
