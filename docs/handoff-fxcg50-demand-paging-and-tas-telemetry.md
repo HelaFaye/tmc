@@ -3,7 +3,7 @@
 **Date:** 2026-12-02  
 **Repository:** `HelaFaye/tmc`  
 **Working branch:** `wip/fxcg-pak-read-stress-isolation`  
-**Branch head verified:** `5d0f5b75db1842991262a6e143e05aa3c67ab400`  
+**Implementation head verified:** `a93532130468d7203c76a3d965936c8848d976c7` (this handoff refresh changes documentation only)  
 **Draft PR:** [#1 — fx-CG50: demand-page ROM data with a CLOCK cache](https://github.com/HelaFaye/tmc/pull/1)
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
@@ -32,18 +32,19 @@ Then exercise several room/area transitions, repeated visits, doors/warps, and a
 ### Branch and PR
 
 - Branch: `wip/fxcg-pak-read-stress-isolation`
-- Head: `5d0f5b75db1842991262a6e143e05aa3c67ab400`
+- Implementation head: `a93532130468d7203c76a3d965936c8848d976c7`
 - Draft PR: [#1](https://github.com/HelaFaye/tmc/pull/1), base `fx-cg50`.
 
-### Latest verification at commit `5d0f5b7`
+### Latest verification at implementation head `a935321`
 
-- **mGBA ROM-read statistics tooling:** passed in both the push run [46881962021](https://github.com/HelaFaye/tmc/actions/runs/46881962021) and PR run [46881971911](https://github.com/HelaFaye/tmc/actions/runs/46881971911). Both completed the BK2 parser/qualification tests, encrypted-checkpoint round trip and tamper rejection, continuation-planner tests, instrumentation patch application, mGBA configure/build, and ROM statistics self-test.
-- **Focused `GBALoadMultiple()` runtime coverage:** now included in the mGBA collector self-test. It creates a synthetic ROM mapping, invokes the real block-transfer load handler for three registers, verifies the loaded values, and verifies one data-read count at each word address (`0x100`, `0x104`, `0x108`). The test initially crashed during cleanup because the synthetic mapping was smaller than the 32 MiB allocation size mGBA releases; the fixture now allocates the expected mapping size. The corrected test passed in both mGBA runs above.
-- **fx-CG50 emulator smoke test:** run [46881971899](https://github.com/HelaFaye/tmc/actions/runs/46881971899) is still in progress. At the last inspection it was building the fxSDK/SH-4A toolchain image; Picori build, emulator probes, host cache regression, and artifact upload had not yet run.
-- **Multi-platform CI Build:** run [46881972050](https://github.com/HelaFaye/tmc/actions/runs/46881972050) is still in progress. Memory-layout validation and matrix setup passed. Android, macOS x86_64, Linux arm64, Windows x86_64 and Linux x86_64 jobs were still running; Windows ARM64 was installing its toolchain. macOS arm64 was cancelled. Do not call the matrix fully green until the remaining required legs complete.
-- **Big-endian workflow:** run [46881958680](https://github.com/HelaFaye/tmc/actions/runs/46881958680) failed before creating any jobs; the job list is empty. This provides no meaningful big-endian code result. The cause remains unresolved.
+- **mGBA ROM-read statistics tooling:** passed on the current PR head in [run 46883178866](https://github.com/HelaFaye/tmc/actions/runs/46883178866). The run passed the BK2 parser/qualification tests, encrypted-checkpoint round trip and tamper rejection, continuation-planner tests, instrumentation patch application, mGBA configure/build, and ROM statistics self-test.
+- **Focused `GBALoadMultiple()` runtime coverage:** the collector self-test now initializes a synthetic 32 MiB ROM mapping, calls the actual block-transfer load handler for three registers, verifies the loaded values, and verifies exactly one data-read count at each word address (`0x100`, `0x104`, `0x108`). The initial fixture crashed during cleanup because the mapping was smaller than the 32 MiB size mGBA releases; the corrected fixture and runtime test pass in the current mGBA run.
+- **fx-CG50 emulator and hardware build:** [run 46882469560](https://github.com/HelaFaye/tmc/actions/runs/46882469560) passed on retry attempt 2. The run completed Picori boot, P2 SR flag readback, the D1 eight-stage pager probe, D1 PCPK/file-I/O probe, no-pak fail-closed test, host CLOCK cache regression, and the hardware D1 pager/Picori build.
+- **Hardware add-in artifact:** [download `fxcg50-d1-pager-hardware`](https://github.com/HelaFaye/tmc/actions/runs/46882469560/artifacts/15605305190). It contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. The build log records SHA-256 `db3e5309d2add90a12f9e627fd83c1866384cc2637fee41f39ad9bdd80f6e186` for the probe and `e9869c5c46b814850275728263521dc6218bb1dade1fa084918da40ca3909839` for the lazy gameplay add-in.
+- **Multi-platform CI Build:** [run 46883179091](https://github.com/HelaFaye/tmc/actions/runs/46883179091) remained in progress at the last inspection. Memory-layout validation and matrix setup passed. Android, Linux ARM64, Windows x86_64, and macOS x86_64 completed successfully. macOS ARM64 was cancelled. Linux x86_64 failed in the single-region build guard when `xmake build -y tmc_pc` terminated with signal `-11` (SIGSEGV); the log contains no compiler diagnostic. Windows ARM64 was still in Xmake setup. Missing private optional submodules and absent ROM files were not the failure: the slim single-region guard is designed to compile without them.
+- **Big-endian workflow:** [run 46883166434](https://github.com/HelaFaye/tmc/actions/runs/46883166434) failed before creating any jobs; GitHub returned an empty job list. This is not a meaningful endian compile/test result. The workflow-level failure remains unexplained.
 
-The native TAS feeder writes the active-low GBA KEYINPUT register immediately before `ReadKeyInput()`, bypassing the deferred SDL edge cache. No native TAS replay has been run. No private Japanese ROM or TAS movie was executed in this session, and no physical-calculator validation of the lazy gameplay build was performed.
+The native TAS feeder writes the active-low GBA KEYINPUT register immediately before `ReadKeyInput()`, bypassing the deferred SDL edge cache. No native TAS replay has been run. No private Japanese ROM or TAS movie was executed in this session, and no physical-calculator validation of the lazy gameplay build has been performed. The emulator results do not substitute for physical hardware validation.
 
 Automatic TAS continuation still requires both `mgba-jp-100tas-stats.yml` and `mgba-jp-100tas-continuation.yml` to be installed on the repository's default `master` branch. The workflows are present on this feature branch, but the `workflow_run` supervisor will not automatically continue real runs until it is installed on the default branch.
 
@@ -187,10 +188,10 @@ The instrumentation patch excludes opcode fetches from the v2 data profile.
 The existing 32-bit ROM hook is inside the shared LOAD_CART macro, called by
 both GBALoad32 and GBALoadMultiple. This counts scalar 32-bit loads plus every
 word read by ARM block-transfer instructions. DMA uses the scalar load16/
-load32 handlers. The pinned mGBA patch now applies and builds in CI. A focused
-runtime test invoking GBALoadMultiple with a known ROM range would still
-strengthen coverage beyond patch application, build and counter
-serialization tests.
+load32 handlers. The pinned mGBA patch applies and builds in CI. The focused
+synthetic-ROM runtime test now invokes GBALoadMultiple and verifies exactly
+one count for each of three loaded word addresses; this is part of the passing
+mGBA collector self-test.
 
 ### Automatic interruption and resume
 
@@ -237,30 +238,46 @@ hardware gate.
 
 ### Completed since the previous handoff
 
-- Added and passed a focused mGBA runtime test that calls `GBALoadMultiple()`
-  against a synthetic ROM and verifies one count per loaded word. Verified by
-  mGBA workflow runs [46881962021](https://github.com/HelaFaye/tmc/actions/runs/46881962021)
-  and [46881971911](https://github.com/HelaFaye/tmc/actions/runs/46881971911).
+- Added and passed the focused mGBA runtime test for the real
+  `GBALoadMultiple()` block-transfer handler.
+- Passed the mGBA tooling workflow on implementation head `a935321`.
+- Passed the full Casio emulator and hardware-build workflow on retry attempt
+  2; verified and uploaded the `fxcg50-d1-pager-hardware` artifact with both
+  the probe and lazy gameplay add-ins.
+- Updated the progress log and port plan to use the correct schema-v2
+  data-only telemetry semantics and current verification status.
 
 ### Required next verification
 
-1. Complete the fx-CG50 emulator workflow and inspect its generated emulator
-   reports, host cache regression, hardware build and artifacts.
-2. Resolve the big-endian workflow's failure before job creation; do not count
-   the current run as an endian result.
-3. Download and replay the improved 18,653-frame opening fixture; retain the
+1. **Physical fx-CG50 test:** install `D1-PAGER-PROBE.g3a` first, then
+   `Picori-D1-LAZY.g3a`, using the same `/Picori.pak`. Confirm the log reports
+   `baseline deferred`, reaches `Port_LoadRom done`, and sustains room
+   transitions, warps, repeated visits and longer gameplay sessions. Capture
+   `/PICORI.LOG`, resets and any visible stalls.
+2. **Linux x86_64 single-region guard:** after the current multi-platform run
+   closes, retry only the failed Linux x86_64 job. If the Xmake SIGSEGV
+   reproduces, run a clean configure followed by verbose/backtrace diagnostics
+   (`xmake f -c`, then `xmake build -v -D -y tmc_pc`) before changing Xmake
+   versions or source configuration. See the [Xmake troubleshooting guidance](https://xmake.io/guide/best-practices/faq.html#what-to-do-if-xmake-fails).
+3. **Big-endian workflow:** investigate why the run failed before job
+   creation and returned zero jobs. Do not count it as an endian result.
+4. Download and replay the improved 18,653-frame opening fixture; retain the
    19,043-frame predecessor as a comparison. The private Japanese ROM is
    needed even for this smoke fixture.
-4. Compare an uninterrupted N-frame run with K frames + checkpoint/restore +
+5. Compare an uninterrupted N-frame run with K frames + checkpoint/restore +
    N-K frames. Final savestate, cursor, page counters, exact-address counts
    and total reads must match.
-5. Test an interrupted workflow: confirm a successor workflow starts on a
-   fresh runner and restores the latest uploaded checkpoint, including the
-   parent-checkpoint fallback case.
-6. Obtain a genuinely verified Japanese 100% BK2 and private manifest for
+6. Test a real interrupted workflow on a fresh runner and verify checkpoint
+   restoration, including parent-checkpoint fallback. Both TAS workflows are
+   on this branch but absent from default branch `master`; automatic
+   successor dispatch is therefore not active yet.
+7. Obtain a genuinely verified Japanese 100% BK2 and private manifest for
    whole-game coverage and full-run access statistics.
-7. Run the native PC port with TMC_TAS_INPUT_FILE and TMC_ROM_TOUCH_LOG;
-   compare boot/gameplay milestones and first-touch page coverage with the
+8. Run the native PC port with TMC_TAS_INPUT_FILE and TMC_ROM_TOUCH_LOG;
+   compare gameplay milestones and first-touch coverage against mGBA.
+9. Use accepted measurements to evaluate read-ahead, cache retention,
+   room clustering and PCPK page order. Do not alter storage layout until
+   candidates round-trip and benchmark correctly.
    mGBA run. Then validate the lazy D1 pager on the physical calculator.
 8. Use accepted access statistics to evaluate read-ahead, retention,
    room clustering and PCPK page ordering. Do not change layout until
@@ -283,7 +300,11 @@ hardware gate.
 
 - [Working branch](https://github.com/HelaFaye/tmc/tree/wip/fxcg-pak-read-stress-isolation)
 - [Draft PR #1](https://github.com/HelaFaye/tmc/pull/1)
-- [Latest successful fx-CG50 emulator workflow](https://github.com/HelaFaye/tmc/actions/runs/46857508237)
+- [Latest successful fx-CG50 emulator and hardware build workflow](https://github.com/HelaFaye/tmc/actions/runs/46882469560)
+- [D1 pager hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46882469560/artifacts/15605305190)
+- [Latest mGBA telemetry CI](https://github.com/HelaFaye/tmc/actions/runs/46883178866)
+- [Current multi-platform CI run](https://github.com/HelaFaye/tmc/actions/runs/46883179091)
+- [Current big-endian workflow run](https://github.com/HelaFaye/tmc/actions/runs/46883166434)
 - [D1 pager implementation](https://github.com/HelaFaye/tmc/blob/wip/fxcg-pak-read-stress-isolation/port/fxcg/fxcg_rom.c)
 - [TLB miss/upcall assembly](https://github.com/HelaFaye/tmc/blob/wip/fxcg-pak-read-stress-isolation/port/fxcg/fxcg_tlbh.S)
 - [ROM-touch first-touch instrumentation](https://github.com/HelaFaye/tmc/blob/wip/fxcg-pak-read-stress-isolation/port/port_rom_touch.c)
