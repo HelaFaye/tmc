@@ -134,3 +134,11 @@ This fork builds on the Zelda Minish Cap decompilation and consumes third-party 
 - Review zeldaret/tmc upstream and relevant component sources regularly. In particular, compare the exact checked-out submodule revisions and dependency pins for `libs/VirtuaAPU`, `libs/tmc-Android-Experimental`, `libs/tmc-Modern-Launcher`, SDL3, agbplay, and other material dependencies. The in-tree PPU is a separately vendored snapshot with its own provenance; do not treat it as a live submodule.
 - Preserve supported ROM hashes and region distinctions. The README currently lists USA, EU, and JP, while `build.py` documents JP as ROM/header-gated; verify the exact build path and generated JP offset header before claiming JP builds are supported in a given checkout.
 - Keep plan, progress, handoff, and evidence records aligned with actual CI and runtime results. Update this AGENTS.md when verified changes affect build commands, target support, PPU layout, dependency provenance, test coverage, or recurring failure modes.
+
+
+## 13. Living guidance and CI integration
+
+- Keep this AGENTS.md synchronized with verified project reality. When a task confirms a durable architecture constraint, corrects a path/command, changes a dependency or submodule relationship, reveals a target/emulator limitation, or adds a repeatable test, update this file in the same workstream.
+- Remove superseded statements rather than appending contradictory notes. The source of truth for the PPU's vendored origin and current source layout is `port/ppu/README.md`; keep build/test command references aligned with `build.py`, `xmake.lua`, and the actual CI workflows.
+- Integrate new deterministic checks into `.github/workflows/ci.yaml`, its reusable `_build.yaml` matrix, or the existing release workflow according to purpose. Do not add a separate workflow that repeats the same push/PR triggers or build setup. A separate workflow is appropriate only for a distinct schedule, permissions boundary, trigger, or runtime.
+- Keep the build/test guidance explicit about what is not currently available: do not invent an `xmake test` target. Add a formal target only when a real test harness exists and is wired into CI.
