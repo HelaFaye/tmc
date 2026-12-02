@@ -301,10 +301,10 @@ jobs:
             --volume "$GITHUB_WORKSPACE:/work" \
             --workdir /work/port/fxcg \
             fxsdk-ci:latest \
-            sh -c 'fxsdk build-cg -c -DTMC_FXCG_EMULATOR_TEST=OFF -DTMC_FXCG_D1_PAGER=ON -DTMC_FXCG_D1_PAGER_PROBE=ON && fxsdk build-cg'
+            sh -c 'fxsdk build-cg -c -DTMC_FXCG_EMULATOR_TEST=OFF -DTMC_FXCG_D1_PAGER=ON -DTMC_FXCG_BOOTLOG=ON -DTMC_FXCG_D1_PAGER_PROBE=ON && fxsdk build-cg'
           mkdir -p build/hardware-addins
           cp port/fxcg/D1-PAGER-PROBE.g3a build/hardware-addins/D1-PAGER-PROBE.g3a
-          cp port/fxcg/Picori.g3a build/hardware-addins/Picori-D1.g3a
+          cp port/fxcg/Picori.g3a build/hardware-addins/Picori-D1-STRESS.g3a
           (cd build/hardware-addins && sha256sum *.g3a | tee SHA256SUMS)
 
       - name: Upload D1 pager hardware add-ins (run the probe first)
