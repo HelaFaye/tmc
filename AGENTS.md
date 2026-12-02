@@ -99,3 +99,11 @@ TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --n
 - Manual QA tools: F8 debug menu, F9 bug report capture, F5/F6 quicksave/load, F7 TTS toggle, F12 upscaler cycle.
 - CI builds a multi-platform matrix via `.github/workflows/_build.yaml`; Linux release checks SDL3 audio backends (`alsa`, `pulseaudio`, `pipewire`).
 - `tools/ppu_bench.c` is a manual VirtuaPPU benchmark/parity helper, not a CI test.
+## Additional session, planning, and verification discipline
+
+- Before each task, check the actual branch and worktree; this repository has active work on non-default branches. Do not assume master is the development branch or switch branches without preserving the current work.
+- Read the relevant current plan, progress, audit, and handoff documents under docs/ before implementation. For substantial work, update the relevant plan and progress record during the work, then update the handoff at the end of the session with exact commits, files, commands, CI runs, results, and next steps.
+- Keep PC-port correctness, original GBA behavior, and the Casio fx-CG50 port as distinct targets. Use mGBA or another validated GBA emulator to check GBA reference behavior; use native PC builds for PC-port regressions; use a validated fx-CG50 emulator or the actual calculator for SH-4A/fxSDK behavior. Never treat one target's test as proof for another.
+- Preserve ROM provenance and region identity. Verify supplied ROM hashes against the supported values, keep copyrighted ROMs out of the repository and CI artifacts, and use synthetic ROM fixtures where full game data is unnecessary.
+- For rendering, audio, input, memory layout, or timing changes, add a regression test or capture when practical and compare against a known-good baseline. Keep performance claims tied to the same scene, build options, device, and repeatable measurements.
+- Make CI do the repeatable work: maintain the existing cross-platform build matrix and add targeted tests for regressions rather than relying on manual smoke tests alone. Verify the actual Actions run before calling CI green.
