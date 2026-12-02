@@ -2,7 +2,7 @@ name: fx-CG50 big-endian check
 
 on:
   push:
-    branches: [master, fx-cg50]
+    branches: [master, fx-cg50, "wip/**"]
     paths:
       - "src/**"
       - "include/**"
