@@ -76,6 +76,11 @@ bool Fxcg_RenderFrame(void) {
     return (long)sFrame >= sFrom;
 }
 
+/* Host boot logging writes each record immediately to stderr, so the
+ * calculator's explicit start/flush boundaries have no host-side work. */
+void Fxcg_BootLogStart(void) {}
+void Fxcg_BootLogFlush(void) {}
+
 /* The calculator's boot log goes to stderr here. */
 void Fxcg_BootLog(const char* fmt, ...) {
     va_list ap;
