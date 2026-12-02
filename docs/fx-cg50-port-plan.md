@@ -523,6 +523,8 @@ The broader testing plan separates:
 The native input feeder is implemented, but native replay and its
 mGBA-comparison workflow have not yet been run in CI.
 
-The mGBA tooling build, split-run determinism test, interrupted Actions resume,
-native TMC replay comparison, full 100% movie run and physical calculator test
-are still verification gates, not reported successes.
+The pinned mGBA tooling build and runtime statistics self-test now pass CI,
+including the focused GBALoadMultiple block-transfer counter test. The
+split-run determinism test, interrupted Actions resume, native TMC replay
+comparison, full 100% movie run and physical calculator test remain
+verification gates, not reported successes.

@@ -25,6 +25,13 @@ runner's progress format and stats-schema check were advanced,
 so v1 mixed instruction/data checkpoints cannot be reused as data-only
 profiles. The BK2 input manifest records these read semantics.
 
+A focused runtime test now calls the pinned mGBA `GBALoadMultiple()`
+implementation against a synthetic ROM, then checks that three selected
+registers receive their expected words and that each aligned start address
+(`0x100`, `0x104`, and `0x108`) is counted exactly once. The corrected
+test and complete mGBA collector self-test pass in CI run
+[46882468875](https://github.com/HelaFaye/tmc/actions/runs/46882468875).
+
 A native PC-port replay feeder was added at the main loop's ReadKeyInput()
 boundary. It consumes normalized little-endian uint16 key masks from
 TMC_TAS_INPUT_FILE, writes the active-low KEYINPUT register directly before
@@ -721,9 +728,13 @@ The Japanese-ROM measurement objective has two parts:
   validate the port and compare functional/game-state checkpoints.
 
 The mGBA reference alone does not execute the TMC port. Its counters are
-cumulative read-start counts, not per-access event records. Instrumentation
-now records the consumed ARM/Thumb opcode address, and the runner disables
-idle-loop speculative ROM lookahead to avoid polluting access statistics.
+cumulative, saturating cartridge data-read start counts. Each read updates
+its logical 4 KiB page count and exact start-address count; ARM/Thumb
+instruction fetches are excluded. The shared LOAD_CART macro is instrumented
+once and covers both GBALoad32 and each word loaded through GBALoadMultiple.
+DMA source reads routed through the normal load16/load32 handlers are also
+covered. The runner disables idle-loop speculative ROM lookahead so
+speculative reads do not pollute the reference profile.
 
 The supplied TASVideos files are registered as opening-segment smoke inputs,
 not a full 100% route:
@@ -739,8 +750,16 @@ checkpoints save the exact next input frame. A forced host loss before
 artifact upload can only recover from the last successfully published
 checkpoint.
 
-**Not yet passed:** mGBA patch/build CI after the latest changes, real BK2
-download/parser execution, full 100% TAS collection, split-run state/counter
-equality, interrupted-workflow continuation, native TMC port replay comparison
-and physical fx-CG50 validation. Automatic continuation also requires both
-workflow definitions on default branch master.
+**Verified in CI:** the pinned mGBA instrumentation patch applies, the
+instrumented core and runner compile, BK2 parser/qualification tests pass,
+encrypted-checkpoint round-trip and tamper rejection pass, continuation-planner
+tests pass, and the runtime statistics self-test passes. The self-test includes
+the direct GBALoadMultiple counter check described above.
+
+**Still outstanding:** executing a real opening BK2 against the private
+Japanese ROM, full 100% TAS collection, uninterrupted-versus-resumed final
+state/counter equality, real interrupted-workflow continuation, native TMC
+port replay comparison and physical fx-CG50 lazy-pager validation. The
+big-endian workflow still fails before creating jobs and is not a test result.
+Automatic continuation also requires both workflow definitions on default
+branch master.
