@@ -5,6 +5,7 @@
 #include <mgba/internal/gba/input.h>
 #include <mgba/internal/gba/romstats.h>
 #include <mgba-util/vfs.h>
+#include <mgba-util/memory.h>
 
 #include <errno.h>
 #include <inttypes.h>
@@ -471,8 +472,63 @@ static uint32_t read_le32(const uint8_t* p) {
 	       ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
 }
 
+static bool test_load_multiple_counter(void) {
+	const size_t test_rom_size = 0x1000;
+	struct mCore* core = mCoreCreate(mPLATFORM_GBA);
+	if (!core || !core->init(core)) {
+		if (core) free(core);
+		fprintf(stderr, "GBALoadMultiple test: could not initialize mGBA core\n");
+		return false;
+	}
+
+	struct GBA* gba = (struct GBA*) core->board;
+	if (!gba || !gba->cpu) {
+		fprintf(stderr, "GBALoadMultiple test: GBA board or ARM CPU is unavailable\n");
+		core->deinit(core);
+		return false;
+	}
+	gba->memory.rom = anonymousMemoryMap(test_rom_size);
+	if (!gba->memory.rom) {
+		fprintf(stderr, "GBALoadMultiple test: could not allocate synthetic ROM\n");
+		core->deinit(core);
+		return false;
+	}
+	gba->memory.romSize = test_rom_size;
+	gba->memory.romMask = test_rom_size - 1;
+	uint32_t* words = (uint32_t*) gba->memory.rom;
+	words[0x100 / 4] = UINT32_C(0x11223344);
+	words[0x104 / 4] = UINT32_C(0x55667788);
+	words[0x108 / 4] = UINT32_C(0x99AABBCC);
+
+	tmcMGbaRomStatsReset();
+	const int register_mask = (1 << 0) | (1 << 2) | (1 << 5);
+	GBALoadMultiple(gba->cpu, GBA_BASE_ROM0 + 0x100, register_mask, LSM_IA, NULL);
+
+	const size_t stats_size = tmcMGbaRomStatsExport(NULL, 0);
+	uint8_t* stats = malloc(stats_size);
+	bool ok = stats && tmcMGbaRomStatsExport(stats, stats_size) == stats_size &&
+	          tmcMGbaRomStatsTotalReads() == 3 &&
+	          gba->cpu->gprs[0] == (int32_t) UINT32_C(0x11223344) &&
+	          gba->cpu->gprs[2] == (int32_t) UINT32_C(0x55667788) &&
+	          gba->cpu->gprs[5] == (int32_t) UINT32_C(0x99AABBCC) &&
+	          read_le32(stats + 40) == 3 &&
+	          read_le32(stats + 40 + 4096u * 4u) == 0x100u &&
+	          read_le32(stats + 40 + 4096u * 4u + 4u) == 1 &&
+	          read_le32(stats + 40 + 4096u * 4u + 8u) == 0x104u &&
+	          read_le32(stats + 40 + 4096u * 4u + 12u) == 1 &&
+	          read_le32(stats + 40 + 4096u * 4u + 16u) == 0x108u &&
+	          read_le32(stats + 40 + 4096u * 4u + 20u) == 1;
+	free(stats);
+	core->deinit(core);
+	if (!ok) {
+		fprintf(stderr, "GBALoadMultiple test: expected three counted ROM words at 0x100, 0x104 and 0x108\n");
+	}
+	return ok;
+}
+
 int main(int argc, char** argv) {
 	if (argc == 2 && !strcmp(argv[1], "--self-test")) {
+		if (!test_load_multiple_counter()) return 8;
 		if (!tmcMGbaRomStatsEnable()) return 2;
 		tmcMGbaRomStatsReset();
 		tmcMGbaRomStatsRecord(0x08000000u); /* ROM0, byte 0 */
