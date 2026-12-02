@@ -98,3 +98,15 @@ TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --n
 - Manual QA tools: F8 debug menu, F9 bug report capture, F5/F6 quicksave/load, F7 TTS toggle, F12 upscaler cycle.
 - CI builds a multi-platform matrix via `.github/workflows/_build.yaml`; Linux release checks SDL3 audio backends (`alsa`, `pulseaudio`, `pipewire`).
 - `tools/ppu_bench.c` is a manual PPU (`port/ppu/`) benchmark/parity helper, not a CI test.
+
+
+## Branch-specific work focus: legacy voxel-shape classification backport
+
+This branch contains an older, isolated Project Picori desktop baseline with a tile-shape classification change in `assets/voxel_shapes.json`. It has no common ancestor with current `master`; treat it as a separate historical line, not as a normal branch that can be rebased or merged mechanically.
+
+- Inspect the exact source commit, tile/tileset identity, regional ROM assumptions, and all consumers of `assets/voxel_shapes.json` before changing a classification.
+- Preserve the distinction between a `block` that belongs to the surrounding structure and a `prop` rendered as a standalone card. A visually similar tile may behave differently by tileset, region, layer, or neighboring cells.
+- Verify changes against the same rooms/tilesets and camera conditions used to derive the classification. Record why each class changed and keep rejected examples visible; do not infer global rules from a single screenshot or crop.
+- Treat any generated room capture, extracted tile image, palette, or fitted geometry as ROM-derived copyrighted data. Generate locally from user-supplied ROMs and keep it out of commits and CI artifacts.
+- Do not cherry-pick or merge this branch into current `master` based only on a matching file name. Compare the exact tile tables, extraction pipeline, runtime consumer, and data schema first; the separate `vr` branch now has its own tile/template reconstruction model and must not inherit this legacy data blindly.
+- Keep the voxel classification experiment scoped to this branch. It does not establish that the desktop game has an integrated 3D/VR renderer.
