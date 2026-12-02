@@ -1,0 +1,157 @@
+name: Japanese Minish Cap TAS continuation supervisor
+
+on:
+  workflow_run:
+    workflows:
+      - Japanese Minish Cap TAS ROM statistics
+    types:
+      - completed
+
+# GitHub activates workflow_run supervisors only from the repository default branch.
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: tmc-jp-tas-continuation-\${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  continue:
+    name: Restore last checkpoint and dispatch the next TAS job
+    if: >-
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the exact source revision used by the completed TAS job
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          ref: \${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+
+      - name: Install checkpoint crypto dependency
+        run: python3 -m pip install --disable-pip-version-check cryptography
+
+      - name: Download completed run metadata
+        continue-on-error: true
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          name: tmc-jp-100tas-run-metadata
+          run-id: \${{ github.event.workflow_run.id }}
+          github-token: \${{ github.token }}
+          path: build/continuation/current-metadata
+
+      - name: Read continuation metadata
+        id: metadata
+        shell: bash
+        run: |
+          FILE=build/continuation/current-metadata/metadata.json
+          if [ ! -s "$FILE" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "No continuation metadata was published; TAS execution was not initialized."
+            exit 0
+          fi
+          jq -e '.schema_version == 1 and (.source_ref | type == "string")' "$FILE" >/dev/null
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          echo "resume_run_id=$(jq -r '.resume_run_id' "$FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: Download checkpoint from the completed run
+        if: steps.metadata.outputs.available == 'true'
+        continue-on-error: true
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          name: tmc-jp-100tas-checkpoint
+          run-id: \${{ github.event.workflow_run.id }}
+          github-token: \${{ github.token }}
+          path: build/continuation/current-checkpoint
+
+      - name: Download parent checkpoint as crash fallback
+        if: steps.metadata.outputs.available == 'true' && steps.metadata.outputs.resume_run_id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          name: tmc-jp-100tas-checkpoint
+          run-id: \${{ steps.metadata.outputs.resume_run_id }}
+          github-token: \${{ github.token }}
+          path: build/continuation/parent-checkpoint
+
+      - name: Authenticate and unpack available checkpoints
+        if: steps.metadata.outputs.available == 'true'
+        shell: bash
+        env:
+          TAS_CHECKPOINT_KEY: \${{ secrets.TAS_CHECKPOINT_KEY }}
+        run: |
+          test -n "$TAS_CHECKPOINT_KEY" || { echo "TAS_CHECKPOINT_KEY is required" >&2; exit 2; }
+          mkdir -p build/continuation/current-plain build/continuation/parent-plain
+          if [ -s build/continuation/current-checkpoint/checkpoint.enc ]; then
+            if python3 tools/mgba-rom-stats/checkpoint_crypto.py unpack \
+                --input build/continuation/current-checkpoint/checkpoint.enc \
+                --output-dir build/continuation/current-plain; then
+              echo "Current-run checkpoint authenticated."
+            else
+              echo "Current checkpoint failed authentication; parent fallback will be tried."
+              rm -rf build/continuation/current-plain
+              mkdir -p build/continuation/current-plain
+            fi
+          fi
+          if [ -s build/continuation/parent-checkpoint/checkpoint.enc ]; then
+            python3 tools/mgba-rom-stats/checkpoint_crypto.py unpack \
+              --input build/continuation/parent-checkpoint/checkpoint.enc \
+              --output-dir build/continuation/parent-plain
+          fi
+
+      - name: Plan exact continuation point
+        id: plan
+        if: steps.metadata.outputs.available == 'true'
+        shell: bash
+        run: |
+          CURRENT=
+          PARENT=
+          if [ -s build/continuation/current-plain/progress.ini ]; then CURRENT=build/continuation/current-plain/progress.ini; fi
+          if [ -s build/continuation/parent-plain/progress.ini ]; then PARENT=build/continuation/parent-plain/progress.ini; fi
+          python3 tools/mgba-rom-stats/continue_run.py \
+            --metadata build/continuation/current-metadata/metadata.json \
+            --current-progress "$CURRENT" --previous-progress "$PARENT" \
+            --completed-run-id "\${{ github.event.workflow_run.id }}" \
+            --output build/continuation/dispatch.json
+          cat build/continuation/dispatch.json
+          echo "dispatch=$(jq -r '.dispatch' build/continuation/dispatch.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Start a new workflow run from the chosen checkpoint
+        if: steps.plan.outputs.dispatch == 'true'
+        env:
+          GH_TOKEN: \${{ github.token }}
+          GH_PROMPT_DISABLED: "1"
+        shell: bash
+        run: |
+          INPUTS=build/continuation/dispatch.json
+          get() { jq -r --arg key "$1" '.inputs[$key] // ""' "$INPUTS"; }
+          SOURCE_REF="$(get source_ref)"
+          test -n "$SOURCE_REF"
+          gh workflow run mgba-jp-100tas-stats.yml \
+            --ref "$SOURCE_REF" \
+            --field source_ref="$SOURCE_REF" \
+            --field tas_source="$(get tas_source)" \
+            --field tas_movie_path="$(get tas_movie_path)" \
+            --field tas_manifest_path="$(get tas_manifest_path)" \
+            --field tasvideos_file_id="$(get tasvideos_file_id)" \
+            --field resume_run_id="$(get resume_run_id)" \
+            --field retry_attempt="$(get retry_attempt)" \
+            --field max_auto_retries="$(get max_auto_retries)" \
+            --field chunk_frames="$(get chunk_frames)" \
+            --field checkpoint_every="$(get checkpoint_every)" \
+            --field rtc_epoch="$(get rtc_epoch)"
+          echo "Dispatched successor job from frame $(jq -r '.next_input_frame' "$INPUTS")."
+
+      - name: Summarize continuation decision
+        if: always()
+        shell: bash
+        run: |
+          if [ -s build/continuation/dispatch.json ]; then
+            jq -r '"Decision: " + .reason' build/continuation/dispatch.json >> "$GITHUB_STEP_SUMMARY"
+            jq -r 'if .next_input_frame == null then empty else "Next input frame: " + (.next_input_frame|tostring) end' build/continuation/dispatch.json >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No continuation plan was produced." >> "$GITHUB_STEP_SUMMARY"
+          fi

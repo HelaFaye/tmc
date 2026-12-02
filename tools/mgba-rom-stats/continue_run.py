@@ -75,6 +75,13 @@ def plan_next_job(
             "next_input_frame": int(current_progress["next_input_frame"]),
         }
 
+    if previous_progress and previous_progress.get("complete") == "1":
+        return {
+            "dispatch": False,
+            "reason": "parent checkpoint already marks the TAS complete",
+            "next_input_frame": int(previous_progress["next_input_frame"]),
+        }
+
     parent_id = meta["resume_run_id"]
     if current_progress is not None:
         cursor = _uint(current_progress["next_input_frame"], "current next_input_frame")

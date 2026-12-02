@@ -74,6 +74,16 @@ class TestContinuationPlanner(unittest.TestCase):
         self.assertFalse(result["dispatch"])
         self.assertEqual(result["next_input_frame"], 18653)
 
+    def test_parent_checkpoint_already_complete_does_not_dispatch_again(self):
+        result = plan_next_job(
+            metadata(resume_run_id="11111"),
+            None,
+            progress(18653, complete="1"),
+            "22222",
+        )
+        self.assertFalse(result["dispatch"])
+        self.assertIn("already marks", result["reason"])
+
     def test_missing_parent_checkpoint_fails_closed(self):
         result = plan_next_job(metadata(resume_run_id="11111"), None, None, "22222")
         self.assertFalse(result["dispatch"])

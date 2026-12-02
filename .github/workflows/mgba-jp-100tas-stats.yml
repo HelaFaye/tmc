@@ -1,36 +1,66 @@
-name: Japanese Minish Cap 100% TAS ROM statistics
+name: Japanese Minish Cap TAS ROM statistics
 
 on:
   workflow_dispatch:
     inputs:
+      source_ref:
+        description: "TMC branch to test"
+        required: false
+        default: "wip/fxcg-pak-read-stress-isolation"
+        type: string
+      tas_source:
+        description: "Private full-run BK2 or a published opening-segment test movie"
+        required: true
+        default: "private-assets"
+        type: choice
+        options:
+          - private-assets
+          - tasvideos-opening
       tas_movie_path:
-        description: "Path to the verified Japanese 100% BK2 movie inside the private assets repository"
-        required: true
-        type: string
-      tas_manifest_path:
-        description: "Path to the TAS verification JSON inside the private assets repository"
-        required: true
-        type: string
-      resume_run_id:
-        description: "Previous workflow run ID containing the encrypted checkpoint (leave empty for a fresh run)"
+        description: "For private-assets: relative path to verified Japanese 100% BK2"
         required: false
         type: string
+      tas_manifest_path:
+        description: "For private-assets: relative path to matching TAS verification JSON"
+        required: false
+        type: string
+      tasvideos_file_id:
+        description: "For tasvideos-opening: which supplied opening clip"
+        required: false
+        default: "637852173689250849"
+        type: choice
+        options:
+          - "637852173689250849"
+          - "637849923224841720"
+      resume_run_id:
+        description: "Previous run ID containing encrypted checkpoint (set by supervisor)"
+        required: false
+        type: string
+      retry_attempt:
+        description: "Consecutive no-progress retries (managed by supervisor)"
+        required: false
+        default: "0"
+        type: string
+      max_auto_retries:
+        description: "Maximum consecutive retries without checkpoint progress"
+        required: false
+        default: "5"
+        type: string
       chunk_frames:
-        description: "Maximum frames this dispatch runs (18446744073709551615 means through the end)"
+        description: "Maximum frames this job runs; UINT64_MAX runs until completion or timeout"
         required: false
         default: "18446744073709551615"
         type: string
       checkpoint_every:
-        description: "Save a resumable state/counter checkpoint every N TAS frames"
+        description: "Checkpoint exact state/counters every N TAS frames"
         required: false
-        default: "10000"
+        default: "1000"
         type: string
       rtc_epoch:
-        description: "Fixed mGBA RTC Unix epoch for deterministic playback"
+        description: "Fixed mGBA RTC Unix epoch"
         required: false
         default: "946684800"
         type: string
-
 permissions:
   contents: read
   actions: read
@@ -41,9 +71,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
+      SOURCE_REF: ${{ inputs.source_ref || github.ref_name }}
+      TAS_SOURCE: ${{ inputs.tas_source }}
       TAS_MOVIE_PATH: ${{ inputs.tas_movie_path }}
       TAS_MANIFEST_PATH: ${{ inputs.tas_manifest_path }}
+      TASVIDEOS_FILE_ID: ${{ inputs.tasvideos_file_id }}
       RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      RETRY_ATTEMPT: ${{ inputs.retry_attempt }}
+      MAX_AUTO_RETRIES: ${{ inputs.max_auto_retries }}
       CHUNK_FRAMES: ${{ inputs.chunk_frames }}
       CHECKPOINT_EVERY: ${{ inputs.checkpoint_every }}
       RTC_EPOCH: ${{ inputs.rtc_epoch }}
@@ -53,6 +88,7 @@ jobs:
       - name: Check out TMC collector
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          ref: ${{ inputs.source_ref || github.ref_name }}
           persist-credentials: false
 
       - name: Check required repository secrets and variables
@@ -71,6 +107,11 @@ jobs:
           }
           [[ "$CHUNK_FRAMES" =~ ^[0-9]+$ ]] && [[ "$CHECKPOINT_EVERY" =~ ^[0-9]+$ ]] || {
             echo "chunk_frames and checkpoint_every must be positive integers" >&2
+            exit 2
+          }
+          [[ "$CHECKPOINT_EVERY" -gt 0 ]] || { echo "checkpoint_every must be positive" >&2; exit 2; }
+          [[ "$RETRY_ATTEMPT" =~ ^[0-9]+$ ]] && [[ "$MAX_AUTO_RETRIES" =~ ^[0-9]+$ ]] || {
+            echo "retry_attempt and max_auto_retries must be non-negative integers" >&2
             exit 2
           }
           [[ "$RTC_EPOCH" =~ ^-?[0-9]+$ ]] || { echo "rtc_epoch must be an integer" >&2; exit 2; }
@@ -95,36 +136,90 @@ jobs:
       - name: Install Python crypto dependency
         run: python3 -m pip install --disable-pip-version-check cryptography
 
-      - name: Resolve and validate private inputs
+      - name: Resolve and validate Japanese ROM and selected BK2 input
         shell: bash
         run: |
-          case "$TAS_MOVIE_PATH" in
-            ""|/*|../*|*/../*|*/..) echo "Movie path must be relative to the private assets root" >&2; exit 2 ;;
-          esac
-          case "$TAS_MANIFEST_PATH" in
-            ""|/*|../*|*/../*|*/..) echo "Manifest path must be relative to the private assets root" >&2; exit 2 ;;
-          esac
           ROM="$GITHUB_WORKSPACE/_private_assets/baserom_jp.gba"
-          MOVIE="$GITHUB_WORKSPACE/_private_assets/$TAS_MOVIE_PATH"
-          MANIFEST="$GITHUB_WORKSPACE/_private_assets/$TAS_MANIFEST_PATH"
           test -s "$ROM" || { echo "Private Japanese ROM baserom_jp.gba is missing" >&2; exit 2; }
-          test -s "$MOVIE" || { echo "Private TAS movie is missing: $TAS_MOVIE_PATH" >&2; exit 2; }
-          test -s "$MANIFEST" || { echo "Private TAS manifest is missing: $TAS_MANIFEST_PATH" >&2; exit 2; }
           ROM_SHA1="$(sha1sum "$ROM" | cut -d' ' -f1)"
           test "$ROM_SHA1" = "6c5404a1effb17f481f352181d0f1c61a2765c5d" || {
-            echo "baserom_jp.gba is not the expected Minish Cap Japanese revision" >&2
+            echo "baserom_jp.gba is not the expected Japanese revision" >&2
             exit 2
           }
+          mkdir -p build/tas-input-source
+          if [ "$TAS_SOURCE" = "private-assets" ]; then
+            case "$TAS_MOVIE_PATH" in ""|/*|../*|*/../*|*/..) echo "Unsafe movie path" >&2; exit 2 ;; esac
+            case "$TAS_MANIFEST_PATH" in ""|/*|../*|*/../*|*/..) echo "Unsafe manifest path" >&2; exit 2 ;; esac
+            MOVIE="$GITHUB_WORKSPACE/_private_assets/$TAS_MOVIE_PATH"
+            MANIFEST="$GITHUB_WORKSPACE/_private_assets/$TAS_MANIFEST_PATH"
+            test -s "$MOVIE" || { echo "Private TAS movie missing" >&2; exit 2; }
+            test -s "$MANIFEST" || { echo "Private TAS manifest missing" >&2; exit 2; }
+          elif [ "$TAS_SOURCE" = "tasvideos-opening" ]; then
+            case "$TASVIDEOS_FILE_ID" in
+              637852173689250849) EXPECTED_FRAMES=18653 ;;
+              637849923224841720) EXPECTED_FRAMES=19043 ;;
+              *) echo "Unsupported TASVideos opening segment ID" >&2; exit 2 ;;
+            esac
+            MOVIE="$GITHUB_WORKSPACE/build/tas-input-source/$TASVIDEOS_FILE_ID.bk2"
+            MANIFEST="$GITHUB_WORKSPACE/build/tas-input-source/$TASVIDEOS_FILE_ID.json"
+            curl --fail --location --retry 3 --retry-all-errors --connect-timeout 15 --max-time 180 \
+              --user-agent "TMC-mGBA-TAS-validation/1.0" \
+              "https://tasvideos.org/UserFiles/Info/$TASVIDEOS_FILE_ID?handler=Download" --output "$MOVIE"
+            MOVIE_SHA256="$(sha256sum "$MOVIE" | cut -d' ' -f1)"
+            SOURCE_URL="https://tasvideos.org/UserFiles/Info/$TASVIDEOS_FILE_ID"
+            jq -n --arg rom_sha1 "$ROM_SHA1" --arg movie_sha256 "$MOVIE_SHA256" \
+              --arg tasvideos_file_id "$TASVIDEOS_FILE_ID" --arg source_url "$SOURCE_URL" \
+              --argjson expected_frames "$EXPECTED_FRAMES" '{
+                schema_version: 1, scope: "opening-segment",
+                goal: "glitchless-opening", verification_status: "published",
+                region: "JP", starting_state: "power_on", bios_mode: "skip",
+                rom_sha1: $rom_sha1, movie_sha256: $movie_sha256,
+                tasvideos_file_id: $tasvideos_file_id, expected_frames: $expected_frames,
+                author: "Technickle", source_url: $source_url
+              }' > "$MANIFEST"
+          else
+            echo "tas_source must be private-assets or tasvideos-opening" >&2
+            exit 2
+          fi
           echo "ROM_SHA1=$ROM_SHA1" >> "$GITHUB_ENV"
+          echo "TAS_MOVIE_FILE=$MOVIE" >> "$GITHUB_ENV"
+          echo "TAS_MANIFEST_FILE=$MANIFEST" >> "$GITHUB_ENV"
 
-      - name: Convert verified BK2 input into normalized GBA frame stream
+      - name: Validate BK2 and normalize exact per-frame GBA inputs
         run: |
           python3 tools/mgba-rom-stats/parse_bk2.py \
             --rom "$GITHUB_WORKSPACE/_private_assets/baserom_jp.gba" \
-            --movie "$GITHUB_WORKSPACE/_private_assets/$TAS_MOVIE_PATH" \
-            --tas-manifest "$GITHUB_WORKSPACE/_private_assets/$TAS_MANIFEST_PATH" \
+            --movie "$TAS_MOVIE_FILE" --tas-manifest "$TAS_MANIFEST_FILE" \
             --output-dir build/jp-tas-input
           jq . build/jp-tas-input/input_manifest.json
+
+      - name: Publish non-sensitive continuation metadata
+        shell: bash
+        run: |
+          mkdir -p build/run-metadata
+          jq -n --arg source_ref "$SOURCE_REF" --arg tas_source "$TAS_SOURCE" \
+            --arg tas_movie_path "$TAS_MOVIE_PATH" --arg tas_manifest_path "$TAS_MANIFEST_PATH" \
+            --arg tasvideos_file_id "$TASVIDEOS_FILE_ID" --arg resume_run_id "$RESUME_RUN_ID" \
+            --arg retry_attempt "$RETRY_ATTEMPT" --arg max_auto_retries "$MAX_AUTO_RETRIES" \
+            --arg chunk_frames "$CHUNK_FRAMES" --arg checkpoint_every "$CHECKPOINT_EVERY" \
+            --arg rtc_epoch "$RTC_EPOCH" \
+            --arg tas_scope "$(jq -r '.scope' build/jp-tas-input/input_manifest.json)" '{
+              schema_version: 1, source_ref: $source_ref, tas_source: $tas_source,
+              tas_movie_path: $tas_movie_path, tas_manifest_path: $tas_manifest_path,
+              tasvideos_file_id: $tasvideos_file_id, resume_run_id: $resume_run_id,
+              retry_attempt: ($retry_attempt|tonumber), max_auto_retries: ($max_auto_retries|tonumber),
+              chunk_frames: $chunk_frames, checkpoint_every: $checkpoint_every,
+              rtc_epoch: $rtc_epoch, tas_scope: $tas_scope
+            }' > build/run-metadata/metadata.json
+          jq . build/run-metadata/metadata.json
+
+      - name: Upload continuation metadata
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tmc-jp-100tas-run-metadata
+          path: build/run-metadata/metadata.json
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Apply pinned mGBA ROM-read instrumentation
         run: |
@@ -157,7 +252,7 @@ jobs:
         with:
           name: tmc-jp-100tas-checkpoint
           run-id: ${{ inputs.resume_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
+          github-token: ${{ github.token }}
           path: build/checkpoint-restore
 
       - name: Restore and authenticate checkpoint
@@ -237,6 +332,7 @@ jobs:
         run: |
           {
             echo "## Japanese Minish Cap TAS ROM statistics"
+            jq -r '"Scope: " + .scope + " / goal: " + .goal + " / input frames: " + (.input_frames|tostring)' build/jp-tas-input/input_manifest.json 2>/dev/null || true
             if [ -s build/checkpoint/progress.ini ]; then
               grep -E '^(next_input_frame|total_input_frames|complete|mgba_commit)=' build/checkpoint/progress.ini
               echo
