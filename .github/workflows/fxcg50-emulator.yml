@@ -241,7 +241,8 @@ jobs:
         run: |
           set -o pipefail
           timeout 300 build/casio-emu-headless/casio-emu-headless \
-            "$D1_PAGER_EMU_G3A" --d1-pager | tee d1-pager-emulator.txt
+            "$D1_PAGER_EMU_G3A" --d1-pager 2>&1 | tee d1-pager-emulator.txt
+          ! grep -q 'Invalid memory read at fffff004' d1-pager-emulator.txt
           grep -q '^RESULT=PASS' d1-pager-emulator.txt
           grep -q '^REGS_MISMATCH_MASK=0000' d1-pager-emulator.txt
           test "$(grep -c '^STAGE .* PASS ' d1-pager-emulator.txt)" -eq 8
@@ -255,9 +256,9 @@ jobs:
           if-no-files-found: ignore
 
       # The same stages against a real PCPK pak (synthetic pages, no ROM),
-      # read through gint's stdio and the OS file syscalls, which the
-      # extension serves from a host directory (--fs). Covers the pager's
-      # real page source: pak index, baseline pinning, DEFLATE and raw pages.
+      # read through the pager's aligned, unbuffered descriptor path. The
+      # extension serves the pak from a host directory (--fs). Covers the
+      # page index, baseline pinning, DEFLATE and raw-page paths.
       - name: Run D1 pak probe in Casio emulator (MMU extension + file syscalls)
         shell: bash
         run: |
@@ -265,7 +266,8 @@ jobs:
           mkdir -p build/d1-pak-fs
           python3 tests/fxcg50-d1-pager-probe/make_test_pak.py build/d1-pak-fs/D1TEST.pak
           timeout 600 build/casio-emu-headless/casio-emu-headless \
-            "$D1_PAK_EMU_G3A" --d1-pager --fs build/d1-pak-fs | tee d1-pak-emulator.txt
+            "$D1_PAK_EMU_G3A" --d1-pager --fs build/d1-pak-fs 2>&1 | tee d1-pak-emulator.txt
+          ! grep -q 'Invalid memory read at fffff004' d1-pak-emulator.txt
           grep -q '^SOURCE=pak /D1TEST.pak' d1-pak-emulator.txt
           grep -q '^INIT=PASS' d1-pak-emulator.txt
           grep -q '^RESULT=PASS' d1-pak-emulator.txt
@@ -279,7 +281,8 @@ jobs:
         run: |
           mkdir -p build/d1-empty-fs
           timeout 120 build/casio-emu-headless/casio-emu-headless \
-            "$D1_PAK_EMU_G3A" --d1-pager --fs build/d1-empty-fs | tee d1-nopak-emulator.txt || true
+            "$D1_PAK_EMU_G3A" --d1-pager --fs build/d1-empty-fs 2>&1 | tee d1-nopak-emulator.txt || true
+          ! grep -q 'Invalid memory read at fffff004' d1-nopak-emulator.txt
           grep -q 'RESULT=FAIL init: Picori.pak not found' d1-nopak-emulator.txt
 
       - name: Upload D1 pak emulator reports
@@ -292,6 +295,24 @@ jobs:
             d1-nopak-emulator.txt
           if-no-files-found: ignore
 
+      - name: Test ROM page-cache replacement on the host
+        run: |
+          python3 tests/fxcg50-d1-pager-probe/make_test_pak.py /tmp/cache-test.pak 4096
+          python3 - <<'PY'
+          import struct
+          with open("/tmp/cache-test.gba", "wb") as rom:
+              for page in range(4096):
+                  raw = b"".join(struct.pack(">I", (page << 16) ^ offset ^ 0x5A000000)
+                                 for offset in range(0, 4096, 4))
+                  rom.write(raw)
+          PY
+          cc -O2 -DTMC_FXCG_D1_PAGER=1 -DFXCG_ROM_HOST=1 \
+            -Iport/fxcg -Iexternal/fxLauncher/lib/cglink/include \
+            port/fxcg/tests/test_rom_cache.c port/fxcg/fxcg_rom.c \
+            external/fxLauncher/lib/cglink/src/inflate.c \
+            -o /tmp/test_fxcg_rom_cache
+          /tmp/test_fxcg_rom_cache /tmp/cache-test.gba /tmp/cache-test.pak
+
       - name: Build hardware D1 pager probe and Picori with the D1 pager
         shell: bash
         run: |
@@ -301,10 +322,10 @@ jobs:
             --volume "$GITHUB_WORKSPACE:/work" \
             --workdir /work/port/fxcg \
             fxsdk-ci:latest \
-            sh -c 'fxsdk build-cg -c -DTMC_FXCG_EMULATOR_TEST=OFF -DTMC_FXCG_D1_PAGER=ON -DTMC_FXCG_D1_PAGER_PROBE=ON && fxsdk build-cg'
+            sh -c 'fxsdk build-cg -c -DTMC_FXCG_EMULATOR_TEST=OFF -DTMC_FXCG_D1_PAGER=ON -DTMC_FXCG_BOOTLOG=ON -DTMC_FXCG_D1_PAGER_PROBE=ON && fxsdk build-cg'
           mkdir -p build/hardware-addins
           cp port/fxcg/D1-PAGER-PROBE.g3a build/hardware-addins/D1-PAGER-PROBE.g3a
-          cp port/fxcg/Picori.g3a build/hardware-addins/Picori-D1.g3a
+          cp port/fxcg/Picori.g3a build/hardware-addins/Picori-D1-LAZY.g3a
           (cd build/hardware-addins && sha256sum *.g3a | tee SHA256SUMS)
 
       - name: Upload D1 pager hardware add-ins (run the probe first)

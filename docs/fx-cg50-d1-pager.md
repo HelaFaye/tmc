@@ -14,7 +14,7 @@ default build stays fail-closed. The pager is built only with
 | `D1-MAP-PROBE`: PASS. Syscall `0x09` (r4 VA, r5 physical, r6 `0x6C`) mapped 8 window pages at `0x20000000` into OS slots 9-16; CRCs matched | Window pages are mapped with the OS's own mapper, in the OS's own round-robin pool. |
 | `COLD-DATA-TLB-MISS`: PASS. A data read of a cold add-in page went through gint's stock handler (syscall `0x0C`) and returned the right word | The stock path is kept, instruction for instruction, for add-in misses. |
 | `RAMCHECK`: PASS over `0x8c4e0000-0x8c800000` | Frames, the page table and the save area live in sysram (P1). |
-| `PCPKLOG`: PASS. A PCPK v1 pak read and every page decoded from storage memory | The page source is `/Picori.pak` read with stdio. |
+| `PCPKLOG`: PASS. A PCPK v1 pak read and every page decoded from storage memory | The original PCPKLOG probe used stdio; the current D1 reader uses aligned, unbuffered `open/lseek/read` operations. |
 | `D1TLBH.TXT`: 650 zero bytes | A run that died before its report was written. Every probe stage below saves its report before the next starts. |
 
 ## How it works
@@ -50,9 +50,13 @@ TLB miss:
 - Frames are split by page parity. The SH-4A operand cache is virtually
   indexed, and a frame is written through P1 but read through the window, so
   both aliases need the same index bit 12.
-- The pak's baseline pages (load phase plus boot capture) are loaded at start
-  and pinned, up to three quarters of each parity's frames. The rest rotate
-  first in, first out.
+- PCPK's baseline table is retained as metadata for future prefetch planning;
+  it is **not** inflated at startup. A page is read and inflated only on its
+  first actual CPU access, then cached in one of the 352 frames.
+- Replacement uses a per-parity CLOCK/second-chance scan. Recently accessed
+  pages get another turn; cold pages are discarded. Explicitly pinned pages
+  remain available for probes and future bounded prefetch use, but normal
+  faults do not pin pages.
 - Evicting a frame first drops its old window page from the UTLB.
   `fxcg_p2_tlb.S` is copied to a P2 buffer and run there (SH4AL-DSP
   manual 7.6). It clears V in the address-array entry with that VPN, then
@@ -90,8 +94,44 @@ TLB miss:
 - Window pages are mapped writable (flags `0x6C`, as validated). A game write
   to ROM, which a GBA ignores, would change the cached copy of that page.
 - The fault service reads storage memory through gint's world switch from
-  whatever point the game was at when it missed. The `PCPKLOG` reader did the
-  same reads, but not from inside a fault.
+  whatever point the game was at when it missed. The original `PCPKLOG`
+  probe used stdio; the current D1 reader uses aligned, unbuffered descriptor
+  reads in normal context. Physical-calculator validation of this new path
+  remains required.
 - CI runs the probe on an emulator MMU extension written for this test
   (`fx-cg50-emulator.md`). That checks the logic but not the SH7305's
   caches, ITLB or OS mapper, so the hardware run is still required.
+
+
+## Latest verification and physical gate (2026-12-02)
+
+Current-head emulator and hardware-build workflow:
+[run 46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802).
+The synthetic D1 probe and PCPK-backed D1 probe both passed all eight stages;
+the missing-pak run failed initialization as expected. The PCPK run recorded
+3,607 filesystem reads / 6,391,180 bytes, 3,092 page fetches, 3,084 evictions
+and invalidations, 3,091 upcalls, and zero register mismatches. These are
+test-emulator measurements, not fx-CG50 filesystem measurements.
+
+Fresh physical-test artifact:
+[`fxcg50-d1-pager-hardware`, artifact 15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432).
+The downloaded `SHA256SUMS` was checked independently:
+
+- `D1-PAGER-PROBE.g3a`: `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`
+- `Picori-D1-LAZY.g3a`: `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`
+
+Physical order remains mandatory: run `D1-PAGER-PROBE.g3a` first and retrieve
+`/D1-PAGER.TXT`; only after all eight stages pass with
+`REGS_MISMATCH_MASK=0000`, run `Picori-D1-LAZY.g3a` with the same
+`/Picori.pak`. Retrieve `/PICORI.LOG` and verify the deferred-baseline
+message, `Port_LoadRom done`, entry to the title/file-select path, room
+transitions, doors/warps, repeated visits and a longer uninterrupted session.
+The new lazy gameplay binary has been built and checksum-verified, but has not
+yet been run on the physical calculator.
+
+The emulator still reports `Invalid memory read at fffff004` after
+`RESULT=PASS` and before `D1_EMU_DONE_CODE`. In the latest run it appeared at
+PC `003003f8` in the synthetic test and `003003fa` in PCPK and missing-pak
+tests. It remains an unresolved test-harness diagnostic; do not infer that
+emulator PASS makes it harmless or that it represents a calculator hardware
+fault.

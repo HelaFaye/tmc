@@ -16,9 +16,12 @@ void Fxcg_Update(void);
 /* Whether to render this frame (always on the calculator; the host test
  * harness can skip frames it does not compare). */
 bool Fxcg_RenderFrame(void);
-/* TMC_FXCG_BOOTLOG builds: append one line to /PICORI.LOG (opened and
- * closed each time, so the last line survives a reset). No-op otherwise. */
+/* TMC_FXCG_BOOTLOG builds: buffer lines in add-in RAM. The caller explicitly
+ * flushes at stage boundaries so diagnostic storage I/O does not run inside
+ * the decompression or randomized-read stress loops. No-op otherwise. */
+void Fxcg_BootLogStart(void);
 void Fxcg_BootLog(const char* fmt, ...);
+void Fxcg_BootLogFlush(void);
 void Fxcg_Clear(void);
 void Fxcg_ShowMessage(const char* line1, const char* line2);
 /* Start the 60 Hz tick, then block until the next one. */

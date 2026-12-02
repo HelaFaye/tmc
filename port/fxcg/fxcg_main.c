@@ -128,25 +128,32 @@ void VBlankIntrWait(void) {
 extern char rxbss[], sxbss[];
 
 int Fxcg_GameMain(void) {
-    Fxcg_BootLog("== PICORI BOOT LOG ==");
     memset(rxbss, 0, (size_t)sxbss);
+    Fxcg_BootLogStart();
+    Fxcg_BootLog("== PICORI BOOT LOG ==");
     Fxcg_BootLog("bss cleared (%u bytes at %08X)", (unsigned)(size_t)sxbss, (unsigned)(uintptr_t)rxbss);
+    Fxcg_BootLogFlush();
     InitScaler();
     Fxcg_BootLog("scaler ready");
+    Fxcg_BootLogFlush();
     if (!Fxcg_RomInit()) {
         Fxcg_BootLog("ROM init FAILED: %s", Fxcg_RomError());
+        Fxcg_BootLogFlush();
         Fxcg_ShowMessage("Picori: cannot open the ROM pages.", Fxcg_RomError());
         return 1;
     }
     Fxcg_BootLog("ROM window ready");
+    Fxcg_BootLogFlush();
     Port_LoadRom(NULL);
     Fxcg_BootLog("Port_LoadRom done");
+    Fxcg_BootLogFlush();
 #ifdef TMC_FXCG_PPU_BENCH
     /* Reserve libprof's TMU before the VBlank timer requests one. */
     FxcgPpuBench_Init();
 #endif
     Fxcg_StartVBlank();
     Fxcg_BootLog("timer started, entering AgbMain");
+    Fxcg_BootLogFlush();
     AgbMain();
 #ifdef TMC_FXCG_PPU_BENCH
     FxcgPpuBench_Quit();

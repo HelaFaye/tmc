@@ -32,6 +32,7 @@ option(TMC_FXCG_D1_MAP_PROBE
 option(TMC_FXCG_COLD_DATA_TLB_MISS_PROBE
     "Build a hardware-only controlled cold data-TLB miss/refill probe" OFF)
 option(TMC_FXCG_BOOTLOG "Picori writes /PICORI.LOG at start-up steps (diagnostic)" OFF)
+option(TMC_FXCG_PAK_STRESS "Run the 3,000-inflate and 3,000-read startup stress loop" OFF)
 option(TMC_FXCG_D1_PAGER
     "Build Picori with the D1 ROM window (TLB-miss pager reading Picori.pak); default stays fail-closed" OFF)
 option(TMC_FXCG_D1_PAGER_PROBE
@@ -124,6 +125,11 @@ if(TMC_FXCG_D1_PAGER)
 endif()
 if(TMC_FXCG_BOOTLOG)
     target_compile_definitions(picori PRIVATE TMC_FXCG_BOOTLOG=1)
+endif()
+if(TMC_FXCG_PAK_STRESS)
+    target_compile_definitions(picori PRIVATE TMC_FXCG_PAK_STRESS=1 TMC_FXCG_BOOTLOG=1)
+endif()
+if(TMC_FXCG_D1_PAGER)
     target_include_directories(picori PRIVATE ${CGLINK_DIR}/include)
 endif()
 target_include_directories(picori PRIVATE
@@ -337,7 +343,7 @@ if(TMC_FXCG_D1_PAGER_PROBE)
         ICONS assets/icon-uns.png assets/icon-sel.png)
 
     # The same stages against a real PCPK pak (/D1TEST.pak from
-    # tests/fxcg50-d1-pager-probe/make_test_pak.py): stdio and BFile reads,
+    # tests/fxcg50-d1-pager-probe/make_test_pak.py): aligned, unbuffered reads,
     # the pak index, baseline pinning and DEFLATE decoding.
     add_executable(fxcg_d1_pak_probe
         ${TMC_ROOT}/tests/fxcg50-d1-pager-probe/d1_pager_probe.c

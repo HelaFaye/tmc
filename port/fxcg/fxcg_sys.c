@@ -40,10 +40,29 @@ void Fxcg_Update(void) {
     dupdate();
 }
 
+#include <errno.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <stdio.h>
-void Fxcg_BootLog(const char* fmt, ...) {
+#include <string.h>
+#include <unistd.h>
+
 #ifdef TMC_FXCG_BOOTLOG
+static char sBootLogBuffer[2048];
+static size_t sBootLogUsed;
+static bool sBootLogStarted;
+static bool sBootLogDropped;
+
+void Fxcg_BootLogStart(void) {
+    sBootLogUsed = 0;
+    sBootLogDropped = false;
+    int fd = open("/PICORI.LOG", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+    sBootLogStarted = fd >= 0;
+    if (fd >= 0)
+        close(fd);
+}
+
+void Fxcg_BootLog(const char* fmt, ...) {
     char line[160];
     va_list ap;
     va_start(ap, fmt);
@@ -52,17 +71,51 @@ void Fxcg_BootLog(const char* fmt, ...) {
     if (n < 0)
         return;
     if (n > (int)sizeof(line) - 2)
-        n = sizeof(line) - 2;
+        n = (int)sizeof(line) - 2;
     line[n++] = '\n';
-    FILE* f = fopen("/PICORI.LOG", "a");
-    if (f) {
-        fwrite(line, 1, (size_t)n, f);
-        fclose(f);
+    if (sBootLogUsed + (size_t)n > sizeof(sBootLogBuffer)) {
+        sBootLogDropped = true;
+        return;
     }
-#else
-    (void)fmt;
-#endif
+    memcpy(sBootLogBuffer + sBootLogUsed, line, (size_t)n);
+    sBootLogUsed += (size_t)n;
 }
+
+void Fxcg_BootLogFlush(void) {
+    if (!sBootLogStarted || !sBootLogUsed)
+        return;
+    if (sBootLogDropped && sBootLogUsed + sizeof("[boot log truncated]\n") - 1 <= sizeof(sBootLogBuffer)) {
+        static const char marker[] = "[boot log truncated]\n";
+        memcpy(sBootLogBuffer + sBootLogUsed, marker, sizeof(marker) - 1);
+        sBootLogUsed += sizeof(marker) - 1;
+        sBootLogDropped = false;
+    }
+    int fd = open("/PICORI.LOG", O_WRONLY | O_CREAT | O_APPEND, 0666);
+    if (fd < 0)
+        return;
+    size_t done = 0;
+    while (done < sBootLogUsed) {
+        ssize_t n = write(fd, sBootLogBuffer + done, sBootLogUsed - done);
+        if (n < 0 && errno == EINTR)
+            continue;
+        if (n <= 0)
+            break;
+        done += (size_t)n;
+    }
+    close(fd);
+    if (done) {
+        sBootLogUsed -= done;
+        if (sBootLogUsed)
+            memmove(sBootLogBuffer, sBootLogBuffer + done, sBootLogUsed);
+    }
+}
+#else
+void Fxcg_BootLogStart(void) {}
+void Fxcg_BootLog(const char* fmt, ...) {
+    (void)fmt;
+}
+void Fxcg_BootLogFlush(void) {}
+#endif
 
 bool Fxcg_RenderFrame(void) {
     return true;

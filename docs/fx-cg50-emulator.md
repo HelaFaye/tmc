@@ -6,12 +6,12 @@ the pinned headless `Heath123/casio-emu` interpreter. The workflow follows the
 same toolchain-container, emulator-source, framebuffer-capture and artifact
 pattern used by `HelaFaye/fxOGL`.
 
-The test currently validates the earliest safe boot milestone, not gameplay:
+The plain `Picori.g3a` smoke-test step (with the D1 pager disabled) validates the earliest safe boot milestone, not gameplay:
 
 1. Gint starts the real Picori add-in and initializes the fx-CG50 platform.
 2. Picori clears its game BSS in the measured upper-DRAM range.
-3. `Fxcg_RomInit()` rejects initialization because the D1 ROM window is still
-   deliberately unimplemented.
+3. In this default build, `Fxcg_RomInit()` rejects initialization because the
+   D1 ROM window is intentionally disabled and the build remains fail-closed.
 4. The platform renders the expected fail-closed error message. A one-pixel
    RGB565 marker is added only in the emulator-test build so the headless
    framebuffer oracle can distinguish the intended boot path from a blank
@@ -26,12 +26,15 @@ framebuffer capture exists.
 
 ## Scope and limitations
 
-This is a smoke test of the real add-in binary, Gint startup, the current BSS
-placement, display output and the intentionally safe ROM-init failure path.
-It does **not** validate the D1 TLB refill handler, the page-pak reader, the
-hardware OS 3.20.0202 MMU behavior, or game execution. The emulator is not a
-replacement for physical-calculator validation. No copyrighted ROM or page
-pak is checked out or embedded by this workflow.
+The plain no-pager smoke path validates the real add-in binary, Gint startup,
+current BSS placement, display output and intentionally safe ROM-init failure
+path. By itself it does **not** validate the D1 TLB refill handler, page-pak
+reader, hardware OS 3.20.0202 MMU behavior or game execution. The separate
+`--d1-pager` and `--fs` modes below exercise pager control flow and the PCPK
+reader against a test-only MMU/filesystem model; they still do not model the
+SH7305 caches, real OS filesystem or hardware timing. None of these emulator
+modes replaces physical-calculator validation. No copyrighted ROM or page pak
+is checked out or embedded by this workflow.
 
 ## D1 pager test (`--d1-pager`)
 
@@ -88,3 +91,52 @@ page source: the pak index, baseline pinning, DEFLATE and raw pages, and
 page reads from inside the fault upcall. First run (2026-11-26): all stages
 PASS, 3,124 page fetches, 3,116 evictions, 14,201 file reads (7.3 MB).
 A second CI step checks the probe fails closed when the pak is absent.
+
+
+## Current PR-head results and known harness diagnostic (2026-12-02)
+
+The latest current-head run is
+[46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802).
+It passed normal Picori emulator boot, P2 SR readback, all eight synthetic
+pager stages, all eight PCPK-backed stages, the missing-pak negative test,
+the host CLOCK replacement regression, and the hardware add-in builds. The
+PCPK test recorded 3,607 reads / 6,391,180 bytes, 3,092 page fetches, 3,084
+evictions and invalidations, 3,091 upcalls, zero register mismatches and
+`RESULT=PASS`. The missing-pak test returned the expected initialization
+failure. None of these results validate the real calculator's OS filesystem
+or SH7305 timing.
+
+The corresponding hardware artifact is
+[`fxcg50-d1-pager-hardware`, artifact 15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432).
+It contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a` and `SHA256SUMS`;
+the two add-in hashes were independently verified and are recorded in
+`docs/fx-cg50-d1-pager.md`.
+
+**Unresolved:** after each D1 probe prints `RESULT=PASS` (or the expected
+missing-pak failure), the emulator logs `Invalid memory read at fffff004`.
+The latest observed PCs are `003003f8` for the synthetic probe and
+`003003fa` for PCPK and missing-pak probes. The harness consumes writes to
+the done port at `0xfffff004`, but the corresponding guest read has not been
+mapped to an exact instruction/source yet. The add-in/harness still reports
+`D1_EMU_DONE_CODE=0` for successful probes and `1` for the missing-pak
+case. This diagnostic must be traced, not suppressed with an invented read
+value and not assumed to be a physical-calculator failure.
+
+## Diagnostic follow-up (2026-12-02)
+
+A completion-port guard was added to the copied interpreter, but the next
+emulator run still emitted `Invalid memory read at fffff004`. The original
+workflow checked only the `tee` file and did not redirect stderr, so its
+negative grep was not a reliable absence check.
+
+The current harness commit redirects stderr into the report for synthetic,
+PCPK and missing-pak runs and injects a targeted `D1_EMU_INVALID_READ` trace
+when `readMemory()` receives `0xfffff004`. The trace records the guest
+instruction PC/word, SR, r0-r5 and PR. Workflow run
+[46896525754](https://github.com/HelaFaye/tmc/actions/runs/46896525754) is
+pending at the time of this document refresh. A genuine pass requires all
+three combined-output reports to contain no invalid read and all pager
+assertions to remain green. Otherwise, use the emitted instruction word to
+trace the actual SH-4 instruction or correct the test completion stub. Do not
+invent a read value for the write-only completion port.
+

@@ -6,14 +6,153 @@ startup working-set finding and test sequence are in
 [`fx-cg50-d1-paging-spike.md`](fx-cg50-d1-paging-spike.md). Update this file
 with every step that changes what is known.
 
+### 2026-12-02: completion-port diagnostic follow-up
+
+The test-only emulator reported `Invalid memory read at fffff004` after D1 probe completion. The first attempted mitigation added a guard at the start of `runIterationsCPU()` to stop guest instruction execution once `mmuDone` is set (commit `205501669e638957ef27d74a3c740816fcddce45`). **That did not resolve the observed warning.** Run [46895019508](https://github.com/HelaFaye/tmc/actions/runs/46895019508) still produced it in the raw emulator job output and in the synthetic, PCPK and missing-pak reports I downloaded. Its warning checks were a false green because the shell pipeline teed stdout only and did not include the diagnostic stream.
+
+Follow-up commit `b97d7dbe089b2441ba4597dc1cdf70ad7ba41808` now:
+- redirects both stdout and stderr through `tee` for all three D1 emulator modes;
+- adds a targeted `D1_EMU_INVALID_READ` trace at the upstream emulator's invalid-read site when the address is `0xfffff004`, recording instruction PC, instruction word, SR, r0-r5 and PR;
+- keeps the workflow assertion that rejects the invalid read, now against the combined output.
+
+**Verification of this follow-up is pending.** Current-head runs at the time of this update:
+- [Emulator run 46896525754](https://github.com/HelaFaye/tmc/actions/runs/46896525754): in progress, building the pinned fxSDK/toolchain image.
+- [mGBA tooling run 46896525377](https://github.com/HelaFaye/tmc/actions/runs/46896525377): passed.
+- [Big-endian host check 46896525468](https://github.com/HelaFaye/tmc/actions/runs/46896525468): in progress.
+- [Multi-platform CI 46896525962](https://github.com/HelaFaye/tmc/actions/runs/46896525962): in progress; macOS ARM64 is the intentionally cancelled matrix lane.
+
+Do not mark the emulator diagnostic fixed until run 46896525754 proves that the trace/assertion behaves as intended. If the diagnostic remains, inspect the emitted instruction word and register snapshot and trace the actual SH-4 access path. Do not invent a read value for the write-only port. The previous successful artifact remains [15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432), with verified probe SHA-256 `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603` and lazy game SHA-256 `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
+
+### 2026-12-02: catch-up from the last implementation commit
+
+The last implementation/test commit is `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. At the start of this catch-up the PR head was `3b48446c22b77b54b423022dd1bd1027c96925c2`; comparing those revisions showed nine documentation-only commits touching only this progress log and the engineering handoff. This refresh is documentation-only as well; no implementation source, assembly, tests, or workflow files changed after the implementation baseline.
+
+Current-head verification:
+
+- mGBA ROM-read statistics and the synthetic `GBALoadMultiple()` runtime counter test passed in [run 46890987654](https://github.com/HelaFaye/tmc/actions/runs/46890987654).
+- Big-endian/little-endian host compile/link passed in [run 46890987857](https://github.com/HelaFaye/tmc/actions/runs/46890987857). This is compile/link evidence; the private-ROM frame-comparison lane remains unavailable without `ASSETS_TOKEN`/`ASSETS_REPO`.
+- The emulator workflow passed in [run 46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802): normal Picori smoke test, P2 SR readback, all eight synthetic D1 pager stages, all eight PCPK-backed stages, expected missing-pak rejection, host CLOCK cache regression, and hardware add-in builds.
+- The PCPK emulator measurements were unchanged: `fs_reads=3607`, `fs_bytes=6391180`, `fetches=3092`, `evictions=3084`, `invalidations=3084`, `upcalls=3091`, `REGS_MISMATCH_MASK=0000`, `RESULT=PASS`. These are emulator/host measurements, not physical fx-CG50 measurements.
+- The latest emulator run reproduced `Invalid memory read at fffff004`: PC `003003f8` after the synthetic probe, and PC `003003fa` after both the PCPK and missing-pak probes. The successful paths still report `D1_EMU_DONE_CODE=0`; the expected negative path reports `1`. The warning is after the probe result and before the harness reports completion. Its exact guest instruction/source is unresolved; do not silently classify it as harmless.
+- Fresh hardware artifact [15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432) contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. I downloaded the archive and independently verified both files: probe `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; lazy gameplay add-in `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
+- Current multi-platform CI [run 46890987928](https://github.com/HelaFaye/tmc/actions/runs/46890987928) is complete. Android, Linux x86_64/ARM64, Windows x86_64/ARM64 and macOS x86_64 all passed. macOS ARM64 was intentionally cancelled by the matrix strategy; this explains the overall workflow conclusion `cancelled`, not a failure in a configured deliverable lane.
+
+**Next steps, in order:**
+
+1. Physical fx-CG50 validation: run the fresh `D1-PAGER-PROBE.g3a` first, then `Picori-D1-LAZY.g3a`, using the same valid `/Picori.pak`. Retrieve `/D1-PAGER.TXT` and `/PICORI.LOG`; check deferred baseline, `Port_LoadRom done`, title/file-select entry, room transitions, warps, repeated visits and a longer uninterrupted session.
+2. Trace the `0xfffff004` emulator read to its guest instruction and decide whether to stop the interpreter immediately after the done-port write or fix the guest/harness contract. Do not add a fake read value merely to suppress the warning.
+3. Resume TAS work only with its missing inputs/configuration: a verified Japanese 100% BK2 + manifest, private Japanese ROM access, checkpoint key, and default-branch installation of both workflow files before relying on automatic cross-run continuation. Opening clips are smoke fixtures, not full-game coverage.
+4. After physical pager stability, collect frame-stall/cold-miss measurements. Only then design bounded room-manifest read-ahead and parity-aware cache reserve tuning.
+
+### 2026-12-02: PR-head verification refresh
+
+The source/test implementation remains at `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`; CI-tested PR snapshot `4b722bf09d10b38ca068a50fe609097b20835e1a` was followed by documentation-only commits `a740ddc36ffca197f40cee209b9e1ea2043c40b1` and `b0526fe143833f6cab29e37ef8e340a1b020d5bb` refreshing the handoff and this log.
+
+Verified on the current PR head:
+
+- mGBA collector and the synthetic-ROM `GBALoadMultiple()` runtime counter test passed in [run 46887511751](https://github.com/HelaFaye/tmc/actions/runs/46887511751).
+- Little-endian i686 and big-endian PowerPC host compile/link passed in [run 46887511764](https://github.com/HelaFaye/tmc/actions/runs/46887511764), each using 655 source files. Private-ROM frame comparison was skipped because `ASSETS_TOKEN`/`ASSETS_REPO` are not configured; no runtime frame-parity claim is made.
+- The PR-head emulator and hardware build passed in [run 46887511830](https://github.com/HelaFaye/tmc/actions/runs/46887511830). It passed Picori boot, P2 SR readback, all eight D1 pager stages, D1 PCPK/file-I/O, missing-pak fail-closed, host CLOCK replacement regression, and hardware add-in builds.
+- The emulator PCPK report recorded 3,607 filesystem reads / 6,391,180 bytes, 3,092 page fetches, 3,084 evictions and invalidations, 3,091 upcalls, zero register mismatches, and `RESULT=PASS`. The missing-pak case failed initialization as expected. These values describe the emulator's synthetic pak test, not physical-calculator I/O. The raw emulator report also emits `Invalid memory read at fffff004` on the test-only completion-port path before `D1_EMU_DONE_CODE=0`; the run still returns success, but the exact read has not yet been traced and remains a harness cleanup item.
+- Current hardware artifact [15607987074](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074) contains `D1-PAGER-PROBE.g3a` and `Picori-D1-LAZY.g3a`. The SHA-256 values in its manifest were independently checked: probe `86a8ac93d785b95ef9890e29b5d35f4fb98b5aaa593aac06c97dd5ea2adb5f1e`; lazy gameplay binary `221f2cfcb4f35685bbf12305146d9feb0bf8abfcabb17478c038e8517c3f5569`.
+- Multi-platform run [46887511876](https://github.com/HelaFaye/tmc/actions/runs/46887511876), attempt 2, passed Android, Linux ARM64, Linux x86_64, Windows x86_64, Windows ARM64 and macOS x86_64. macOS x86_64's first attempt had a transient exit `-11` on a redundant second `xmake build -y tmc_pc` invocation after the target had already linked; the job-only retry passed and uploaded artifact [15609205806](https://github.com/HelaFaye/tmc/actions/runs/46887511876/artifacts/15609205806). macOS ARM64 was intentionally cancelled by the matrix strategy. The workflow's overall `cancelled` conclusion is due to that excluded lane; all configured deliverable lanes passed. Xmake remains pinned at v3.0.8.
+
+Physical lazy-pager gameplay remains untested. Use the current hardware artifact on the fx-CG50, with `D1-PAGER-PROBE.g3a` first and `Picori-D1-LAZY.g3a` second, both against the same `/Picori.pak`. The mGBA TAS campaign also remains blocked on private Japanese ROM/TAS assets and real resume-determinism testing.
+
 ## Status
 
 | Phase | State |
 |---|---|
 | 0. Measure and set up | ROM working set measured (590 validated rooms); SH-4 toolchain and 623/623 source compile verified; code size measured (about 1.0 MB); upper 3,200 KiB DRAM passed RAMCheck v2 on OS 3.20.0202. Device I/O/baud measurements and the D7 RAM-loader spike remain open; corrected PCPK rebuild remains pending |
-| 1. The game on the calculator | **Current focus.** D1 pager implemented (`TMC_FXCG_D1_PAGER=ON`; see `fx-cg50-d1-pager.md`), host-tested, passing `D1-PAGER-PROBE` in the emulator MMU extension (CI); **not yet run on hardware**. Default build stays fail-closed. ROM-only page pak (1,140 pages, 2.63 MiB) built. Next: run the probe, then the pager build. Big-endian validation under way (`tests/fxcg50-bigendian`, see the 2026-11-25 entry); room `0x8a:0x02` hangs in ROM-only mode on the PC |
+| 1. The game on the calculator | **Current focus.** D1 demand paging and per-parity CLOCK replacement are implemented. Synthetic and PCPK emulator probes, missing-pak fail-closed, host CLOCK regression and hardware builds pass; latest evidence is run 46890987802. Fresh physical-test artifact 15610165432 is checksum-verified, but physical calculator gameplay and OS filesystem stability remain untested. Default build remains fail-closed; D1 is opt-in. Big-/little-endian host compile/link pass; private-ROM frame parity remains unavailable. Room `0x8a:0x02` remains open. |
 | 2. Launcher and ESP32 preloading | Link library and preload simulation done (fxLauncher `lib/cglink`); firmware and launcher not started, deliberately deferred until Phase 1 is playable |
 | 3-6 | Not started |
+
+### 2026-12-02: TAS measurement and native replay implementation
+
+The mGBA statistics format is now v2 and measures original GBA cartridge
+**data reads only**. The pinned patch no longer instruments ARM/Thumb opcode
+fetches and now includes scalar loads, ARM block-transfer words through
+LOAD_CART, and DMA source reads routed through the CPU's load handlers. The
+runner's progress format and stats-schema check were advanced,
+so v1 mixed instruction/data checkpoints cannot be reused as data-only
+profiles. The BK2 input manifest records these read semantics.
+
+A focused runtime test now calls the pinned mGBA `GBALoadMultiple()`
+implementation against a synthetic ROM, then checks that three selected
+registers receive their expected words and that each aligned start address
+(`0x100`, `0x104`, and `0x108`) is counted exactly once. The corrected
+test and complete mGBA collector self-test pass in CI run
+[46886345729](https://github.com/HelaFaye/tmc/actions/runs/46886345729).
+
+A native PC-port replay feeder was added at the main loop's ReadKeyInput()
+boundary. It consumes normalized little-endian uint16 key masks from
+TMC_TAS_INPUT_FILE, writes the active-low KEYINPUT register directly before
+the poll, and rejects malformed streams or conflicting TMC_TEST_INPUT.
+This avoids the port's deferred SDL edge cache and a one-frame input shift. The native replay can use TMC_ROM_TOUCH_LOG to record
+first-touch page coverage; this logger is not a total frequency or
+exact-address counter. The feeder is compiled out of TMC_EMBEDDED/fx-CG50
+builds.
+
+The TASVideos files remain opening-segment fixtures (18,653 and 19,043
+frames), not 100% movies. The tooling and native replay path are implemented,
+but the private Japanese ROM has not yet been run in mGBA or the native port
+in this session. Native-vs-mGBA comparison, full 100% route, split-run
+determinism, interrupted-job restoration and physical calculator tests
+remain verification gates. Automatic continuation requires both TAS
+workflow files to be present on the default master branch.
+
+### 2026-12-02: on-demand ROM paging
+
+The physical calculator passed the synthetic D1 pager probe (all eight
+stages), all 3,000 memory-only inflations, and all 3,000 aligned random file
+reads. It then reset while the old startup path was eagerly inflating and
+pinning the common baseline; the last persisted progress marker was 193 of
+280 pages. This puts the failure after the isolated tests and inside the
+unnecessary baseline warm-up. It does not prove which specific baseline
+page or operation triggered the reset.
+
+The new runtime removes that eager baseline loop. A D1 fault now reads and
+inflates only the page the CPU actually touched. Frames use a per-parity
+CLOCK/second-chance replacement policy: accesses set a reference bit, and
+the allocator clears referenced pages before reusing an unreferenced frame.
+The UTLB invalidation-before-reuse path is unchanged. Baseline indices stay
+in PCPK v1 for metadata and future prefetch planning, but are not pinned.
+
+The host cache test now checks that a recently accessed page survives
+same-parity cache pressure. CI builds a synthetic 16 MiB ROM/pak pair and
+runs that cache test without needing the copyrighted game ROM.
+
+This is bounded demand paging, not a claim that all page misses are invisible:
+the first access to a cold page still performs synchronous storage I/O and
+DEFLATE in the fault upcall. Smooth playback will be measured next; if cold
+misses cause frame overruns, the next optimization is bounded prefetch using
+room/boot manifests ahead of transitions, not restoring a full startup
+inflate.
+
+### 2026-12-02: aligned pak reader stress isolation
+
+The first aligned-reader hardware log stopped during the memory-only inflate
+phase, before the randomized file-read phase. The old boot logger used
+`fopen/fwrite/fclose` at each progress checkpoint, so it still performed
+storage I/O during that nominally memory-only test.
+
+The current work:
+- Buffers boot-log lines in add-in RAM and flushes with descriptor I/O only
+  at explicit stage boundaries, not inside either stress loop.
+- Runs 3,000 decompressions from one preloaded page, then separately runs
+  3,000 randomized reads selected from valid pak slots (no skipped iterations).
+- Records completion counts and a lightweight read checksum.
+- Bounds PCPK metadata and page payload offsets against the actual file size.
+  Interrupted seeks/reads retry at the same aligned offset; short payload
+  reads fail rather than continuing from a potentially unaligned offset.
+- Moves the cglink include directory dependency from BOOTLOG to
+  `TMC_FXCG_D1_PAGER`, fixing the hardware build configuration.
+
+The code changes are on
+`wip/fxcg-pak-read-stress-isolation`. Physical-calculator validation is
+still required; emulator and host tests do not validate the OS storage
+implementation.
 
 ## Phase 1: what the game code needs from the port layer
 
@@ -625,3 +764,54 @@ invalid as a test of the protected interval. A distinctly named
 the original SR in R8 while constructing the temporary SR in R10. The new
 binary must be built and disassembled before any hardware run. Do not rerun the
 old combined probe; D1 remains fail-closed.
+
+
+### 2026-12-02: scoped TAS fixtures, access-counter correction and resume supervisor
+
+The D1 startup decision remains demand paging: fetch/decompress the requested
+page only when needed, use parity-correct cache frames and CLOCK replacement,
+and leave the common baseline as an optimization hint rather than a mandatory
+eager preload. Real-calculator lazy startup/gameplay validation is still
+outstanding.
+
+The Japanese-ROM measurement objective has two parts:
+- replay a deterministic TAS in mGBA to gather logical page and exact-address
+  ROM-read counts;
+- replay the same normalized input in the native TMC port test build to
+  validate the port and compare functional/game-state checkpoints.
+
+The mGBA reference alone does not execute the TMC port. Its counters are
+cumulative, saturating cartridge data-read start counts. Each read updates
+its logical 4 KiB page count and exact start-address count; ARM/Thumb
+instruction fetches are excluded. The shared LOAD_CART macro is instrumented
+once and covers both GBALoad32 and each word loaded through GBALoadMultiple.
+DMA source reads routed through the normal load16/load32 handlers are also
+covered. The runner disables idle-loop speculative ROM lookahead so
+speculative reads do not pollute the reference profile.
+
+The supplied TASVideos files are registered as opening-segment smoke inputs,
+not a full 100% route:
+- improved file 637852173689250849: 18,653 frames;
+- earlier file 637849923224841720: 19,043 frames.
+
+The parser retains a strict separate full-run manifest contract. The Actions
+workflow supports either a verified private full-run BK2 or one of the two
+published opening clips. A separate workflow_run supervisor authenticates
+the current checkpoint, falls back to the parent artifact when necessary,
+and dispatches the successor run on a fresh runner. Graceful SIGINT/SIGTERM
+checkpoints save the exact next input frame. A forced host loss before
+artifact upload can only recover from the last successfully published
+checkpoint.
+
+**Verified in CI:** the pinned mGBA instrumentation patch applies, the
+instrumented core and runner compile, BK2 parser/qualification tests pass,
+encrypted-checkpoint round-trip and tamper rejection pass, continuation-planner
+tests pass, and the runtime statistics self-test passes. The self-test includes
+the direct GBALoadMultiple counter check described above.
+
+**Still outstanding:** executing a real opening BK2 against the private
+Japanese ROM, full 100% TAS collection, uninterrupted-versus-resumed final
+state/counter equality, real interrupted-workflow continuation, native TMC
+port replay comparison and physical fx-CG50 lazy-pager validation. The earlier big-endian workflow failure was superseded: current-head run 46890987857 completed successfully for host compile/link. Private-ROM frame comparison remains skipped.
+Automatic continuation also requires both workflow definitions on default
+branch master.

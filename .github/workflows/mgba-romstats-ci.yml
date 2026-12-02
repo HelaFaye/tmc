@@ -1,0 +1,75 @@
+name: mGBA ROM-read statistics tooling
+
+on:
+  push:
+    branches: [master, fx-cg50, "wip/**"]
+    paths:
+      - "tools/mgba-rom-stats/**"
+      - "scripts/fxcg/test_mgba_tas.py"
+      - ".github/workflows/mgba-romstats-ci.yml"
+  pull_request:
+    paths:
+      - "tools/mgba-rom-stats/**"
+      - "scripts/fxcg/test_mgba_tas.py"
+      - ".github/workflows/mgba-romstats-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Patch and build pinned mGBA collector
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out TMC
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check out pinned mGBA source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: mgba-emu/mgba
+          ref: 134f58970928c8459f628e931f8ce00e70c4912f
+          path: build/mgba-src
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Python crypto test dependency
+        run: python3 -m pip install --disable-pip-version-check cryptography
+
+      - name: Test BK2 parser and qualification gates
+        run: python3 scripts/fxcg/test_mgba_tas.py
+
+      - name: Test encrypted checkpoint round trip and tamper rejection
+        run: python3 tools/mgba-rom-stats/test_checkpoint_crypto.py
+
+      - name: Test automatic continuation planning and checkpoint fallback
+        run: python3 tools/mgba-rom-stats/test_continue_run.py
+
+      - name: Apply TMC ROM-read instrumentation
+        run: |
+          python3 tools/mgba-rom-stats/patch_mgba.py build/mgba-src --tmc-source "$GITHUB_WORKSPACE"
+          test "$(git -C build/mgba-src rev-parse HEAD)" = "134f58970928c8459f628e931f8ce00e70c4912f"
+
+      - name: Configure mGBA core and TMC collector
+        run: |
+          cmake -S build/mgba-src -B build/mgba-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLIBMGBA_ONLY=ON \
+            -DM_CORE_GBA=ON \
+            -DM_CORE_GB=OFF \
+            -DENABLE_DEBUGGERS=OFF \
+            -DENABLE_SCRIPTING=OFF \
+            -DBUILD_STATIC=ON \
+            -DBUILD_SHARED=OFF \
+            -DTMC_BUILD_ROM_STATS=ON \
+            -DTMC_ROM_STATS_SOURCE="$GITHUB_WORKSPACE/tools/mgba-rom-stats"
+
+      - name: Build instrumented GBA core and resumable runner
+        run: cmake --build build/mgba-build --target tmc-mgba-romstats --parallel 2
+
+      - name: Test exact address counters, cartridge aliases and stats checkpoint round trip
+        run: build/mgba-build/tmc-mgba-romstats --self-test
