@@ -67,7 +67,7 @@ permissions:
 
 jobs:
   collect:
-    name: Collect Japanese 100% TAS ROM reads
+    name: Collect Japanese TAS ROM reads
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
