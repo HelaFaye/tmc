@@ -199,3 +199,5 @@ vrdump/
 
 # Emulator checkout used by tests/fxcg50-emulator (CI clones it here too)
 .cache/
+tools/fxcg50-sysram-io/build-cg/
+tools/fxcg50-sysram-io/*.g3a
