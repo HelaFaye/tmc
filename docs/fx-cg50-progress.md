@@ -11,9 +11,33 @@ with every step that changes what is known.
 | Phase | State |
 |---|---|
 | 0. Measure and set up | ROM working set measured (590 validated rooms); SH-4 toolchain and 623/623 source compile verified; code size measured (about 1.0 MB); upper 3,200 KiB DRAM passed RAMCheck v2 on OS 3.20.0202. Device I/O/baud measurements and the D7 RAM-loader spike remain open; corrected PCPK rebuild remains pending |
-| 1. The game on the calculator | **Current focus.** D1 pager implemented (`TMC_FXCG_D1_PAGER=ON`; see `fx-cg50-d1-pager.md`), host-tested, passing `D1-PAGER-PROBE` in the emulator MMU extension (CI); **not yet run on hardware**. Default build stays fail-closed. ROM-only page pak (1,140 pages, 2.63 MiB) built. Next: run the probe, then the pager build. Big-endian validation under way (`tests/fxcg50-bigendian`, see the 2026-11-25 entry); room `0x8a:0x02` hangs in ROM-only mode on the PC |
+| 1. The game on the calculator | **Current focus.** D1 pager implemented (`TMC_FXCG_D1_PAGER=ON`; see `fx-cg50-d1-pager.md`), host-tested, and passing both synthetic and PCPK pager probes in the emulator MMU extension. The aligned descriptor-based pak reader is awaiting physical-calculator stress validation. The D1 hardware build failed because the cglink include path was coupled to BOOTLOG; the current work branch fixes that dependency. Default build stays fail-closed. Big-endian validation and room `0x8a:0x02` remain open. |
 | 2. Launcher and ESP32 preloading | Link library and preload simulation done (fxLauncher `lib/cglink`); firmware and launcher not started, deliberately deferred until Phase 1 is playable |
 | 3-6 | Not started |
+
+### 2026-12-02: aligned pak reader stress isolation
+
+The first aligned-reader hardware log stopped during the memory-only inflate
+phase, before the randomized file-read phase. The old boot logger used
+`fopen/fwrite/fclose` at each progress checkpoint, so it still performed
+storage I/O during that nominally memory-only test.
+
+The current work:
+- Buffers boot-log lines in add-in RAM and flushes with descriptor I/O only
+  at explicit stage boundaries, not inside either stress loop.
+- Runs 3,000 decompressions from one preloaded page, then separately runs
+  3,000 randomized reads selected from valid pak slots (no skipped iterations).
+- Records completion counts and a lightweight read checksum.
+- Bounds PCPK metadata and page payload offsets against the actual file size.
+  Interrupted seeks/reads retry at the same aligned offset; short payload
+  reads fail rather than continuing from a potentially unaligned offset.
+- Moves the cglink include directory dependency from BOOTLOG to
+  `TMC_FXCG_D1_PAGER`, fixing the hardware build configuration.
+
+The code changes are on
+`wip/fxcg-pak-read-stress-isolation`. Physical-calculator validation is
+still required; emulator and host tests do not validate the OS storage
+implementation.
 
 ## Phase 1: what the game code needs from the port layer
 

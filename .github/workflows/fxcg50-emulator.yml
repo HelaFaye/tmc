@@ -255,9 +255,9 @@ jobs:
           if-no-files-found: ignore
 
       # The same stages against a real PCPK pak (synthetic pages, no ROM),
-      # read through gint's stdio and the OS file syscalls, which the
-      # extension serves from a host directory (--fs). Covers the pager's
-      # real page source: pak index, baseline pinning, DEFLATE and raw pages.
+      # read through the pager's aligned, unbuffered descriptor path. The
+      # extension serves the pak from a host directory (--fs). Covers the
+      # page index, baseline pinning, DEFLATE and raw-page paths.
       - name: Run D1 pak probe in Casio emulator (MMU extension + file syscalls)
         shell: bash
         run: |

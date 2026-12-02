@@ -14,7 +14,7 @@ default build stays fail-closed. The pager is built only with
 | `D1-MAP-PROBE`: PASS. Syscall `0x09` (r4 VA, r5 physical, r6 `0x6C`) mapped 8 window pages at `0x20000000` into OS slots 9-16; CRCs matched | Window pages are mapped with the OS's own mapper, in the OS's own round-robin pool. |
 | `COLD-DATA-TLB-MISS`: PASS. A data read of a cold add-in page went through gint's stock handler (syscall `0x0C`) and returned the right word | The stock path is kept, instruction for instruction, for add-in misses. |
 | `RAMCHECK`: PASS over `0x8c4e0000-0x8c800000` | Frames, the page table and the save area live in sysram (P1). |
-| `PCPKLOG`: PASS. A PCPK v1 pak read and every page decoded from storage memory | The page source is `/Picori.pak` read with stdio. |
+| `PCPKLOG`: PASS. A PCPK v1 pak read and every page decoded from storage memory | The original PCPKLOG probe used stdio; the current D1 reader uses aligned, unbuffered `open/lseek/read` operations. |
 | `D1TLBH.TXT`: 650 zero bytes | A run that died before its report was written. Every probe stage below saves its report before the next starts. |
 
 ## How it works
@@ -90,8 +90,10 @@ TLB miss:
 - Window pages are mapped writable (flags `0x6C`, as validated). A game write
   to ROM, which a GBA ignores, would change the cached copy of that page.
 - The fault service reads storage memory through gint's world switch from
-  whatever point the game was at when it missed. The `PCPKLOG` reader did the
-  same reads, but not from inside a fault.
+  whatever point the game was at when it missed. The original `PCPKLOG`
+  probe used stdio; the current D1 reader uses aligned, unbuffered descriptor
+  reads in normal context. Physical-calculator validation of this new path
+  remains required.
 - CI runs the probe on an emulator MMU extension written for this test
   (`fx-cg50-emulator.md`). That checks the logic but not the SH7305's
   caches, ITLB or OS mapper, so the hardware run is still required.
