@@ -23,14 +23,18 @@ are generated.
 ## What is counted
 
 The pinned patch records cartridge data-read start addresses in mGBA's
-GBALoad8, GBALoad16 and GBALoad32 handlers. Standard DMA data paths reuse
-those cartridge-load handlers, so reads are included when routed through
-them. ARM/Thumb instruction fetches are not instrumented.
+GBALoad8, GBALoad16 and GBALoad32 handlers. It also instruments the separate
+`LOAD_CART` macro used by `GBALoadMultiple()`, recording each word read by
+ARM block-transfer instructions. DMA source transfers use the CPU's
+`load16`/`load32` handlers, so those reads are included through the scalar
+hooks. ARM/Thumb instruction fetches are not instrumented.
 
 The counters report logical emulated data-read starts, not physical GBA bus
-micro-operations. Unaligned 16/32-bit loads are attributed to the aligned
-memory-read start used by mGBA. Cartridge mirror windows normalize to one
-physical 16 MiB ROM offset. The runner disables speculative idle-loop
+micro-operations. Scalar and block-transfer words each increment one count
+at their actual aligned start address. DMA transfers are counted when their
+source reads pass through the CPU memory load handlers. Unaligned 16/32-bit
+loads are attributed to the aligned memory-read start used by mGBA.
+Cartridge mirror windows normalize to one physical 16 MiB ROM offset. The runner disables speculative idle-loop
 lookahead so it cannot add reads the game did not execute.
 
 D1 calculator page-fault counters have different semantics: a resident page

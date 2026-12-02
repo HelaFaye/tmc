@@ -485,9 +485,9 @@ The mGBA measurement path uses a source-pinned cartridge data-read
 instrumentation patch, a deterministic BK2 frame runner, saturating 4 KiB
 page and exact-address counters, and encrypted savestate/counter checkpoints.
 Schema v2 excludes ARM/Thumb opcode fetches and counts cartridge data-read
-starts in GBALoad8/16/32, including DMA when it follows those handlers. It
-profiles original Japanese-ROM data demand, not the native port's instruction
-stream.
+starts in GBALoad8/16/32, the separate GBALoadMultiple/LOAD_CART word-read
+path, and DMA source reads routed through load16/load32. It profiles original
+Japanese-ROM data demand, not the native port's instruction stream.
 
 The same normalized BK2 stream can drive the native PC port through
 TMC_TAS_INPUT_FILE, written as an active-low KEYINPUT mask immediately before

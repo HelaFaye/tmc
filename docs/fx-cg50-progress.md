@@ -19,7 +19,9 @@ with every step that changes what is known.
 
 The mGBA statistics format is now v2 and measures original GBA cartridge
 **data reads only**. The pinned patch no longer instruments ARM/Thumb opcode
-fetches. The runner's progress format and stats-schema check were advanced,
+fetches and now includes scalar loads, ARM block-transfer words through
+LOAD_CART, and DMA source reads routed through the CPU's load handlers. The
+runner's progress format and stats-schema check were advanced,
 so v1 mixed instruction/data checkpoints cannot be reused as data-only
 profiles. The BK2 input manifest records these read semantics.
 
