@@ -82,7 +82,7 @@ jobs:
           NO_BUILD=1 tests/fxcg50-bigendian/run_compare.sh _assets/baserom.gba 12000 \
             tests/fxcg50-bigendian/input-intro.txt work 100000
 
-      - name: Compare frames (play script: house, South Hyrule Field, Hyrule Town)
+      - name: "Compare frames (play script: house, South Hyrule Field, Hyrule Town)"
         if: steps.assets.outputs.have == 'true'
         run: |
           NO_BUILD=1 tests/fxcg50-bigendian/run_compare.sh _assets/baserom.gba 17100 \
