@@ -15,6 +15,34 @@ with every step that changes what is known.
 | 2. Launcher and ESP32 preloading | Link library and preload simulation done (fxLauncher `lib/cglink`); firmware and launcher not started, deliberately deferred until Phase 1 is playable |
 | 3-6 | Not started |
 
+### 2026-12-02: on-demand ROM paging
+
+The physical calculator passed the synthetic D1 pager probe (all eight
+stages), all 3,000 memory-only inflations, and all 3,000 aligned random file
+reads. It then reset while the old startup path was eagerly inflating and
+pinning the common baseline; the last persisted progress marker was 193 of
+280 pages. This puts the failure after the isolated tests and inside the
+unnecessary baseline warm-up. It does not prove which specific baseline
+page or operation triggered the reset.
+
+The new runtime removes that eager baseline loop. A D1 fault now reads and
+inflates only the page the CPU actually touched. Frames use a per-parity
+CLOCK/second-chance replacement policy: accesses set a reference bit, and
+the allocator clears referenced pages before reusing an unreferenced frame.
+The UTLB invalidation-before-reuse path is unchanged. Baseline indices stay
+in PCPK v1 for metadata and future prefetch planning, but are not pinned.
+
+The host cache test now checks that a recently accessed page survives
+same-parity cache pressure. CI builds a synthetic 16 MiB ROM/pak pair and
+runs that cache test without needing the copyrighted game ROM.
+
+This is bounded demand paging, not a claim that all page misses are invisible:
+the first access to a cold page still performs synchronous storage I/O and
+DEFLATE in the fault upcall. Smooth playback will be measured next; if cold
+misses cause frame overruns, the next optimization is bounded prefetch using
+room/boot manifests ahead of transitions, not restoring a full startup
+inflate.
+
 ### 2026-12-02: aligned pak reader stress isolation
 
 The first aligned-reader hardware log stopped during the memory-only inflate

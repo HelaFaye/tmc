@@ -11,8 +11,9 @@
  *
  * Frames are split by page parity: the SH-4A operand cache is virtually
  * indexed, so a frame written through its P1 address and read through the
- * window must share cache index bit 12. The pak's baseline pages are loaded
- * at start and never evicted; the rest rotate first-in first-out per parity.
+ * window must share cache index bit 12. Pages are inflated only on a demand
+ * miss, then retained in a second-chance (CLOCK) cache; cold pages are
+ * discarded as the game moves on. No pak baseline is eagerly inflated.
  * Evicting a frame drops its old window page from the UTLB (fxcg_p2_tlb.S,
  * run from P2) before the frame is reused.
  *
@@ -143,6 +144,18 @@ static bool PakRead(uint32_t pos, void* dst, uint32_t len) {
 
 bool Fxcg_RomOpenPak(const char* path) {
     uint8_t h[28];
+    if (sPak >= 0) {
+        close(sPak);
+        sPak = -1;
+    }
+    free(sPacked);
+    free(sOffset);
+    free(sStored);
+    free(sBaseline);
+    sPacked = NULL;
+    sOffset = NULL;
+    sStored = NULL;
+    sBaseline = NULL;
     if (!sScratch)
         sScratch = malloc(PAGE_SIZE + 8);
     if (!sScratch)
@@ -235,6 +248,7 @@ static bool ReadPage(uint32_t page, uint8_t* out) {
 static uint8_t sFrames[FXCG_ROM_FRAMES][PAGE_SIZE] __attribute__((aligned(2 * PAGE_SIZE)));
 static uint16_t sFramePage[FXCG_ROM_FRAMES];
 static uint8_t sFramePinned[FXCG_ROM_FRAMES];
+static uint8_t sFrameReferenced[FXCG_ROM_FRAMES];
 static unsigned sFrameLimit = FXCG_ROM_FRAMES; /* the probe shrinks it */
 static unsigned sNext[2];
 static FxcgRomStats sStats;
@@ -246,6 +260,7 @@ static void ResetCache(void) {
     for (unsigned f = 0; f < FXCG_ROM_FRAMES; f++) {
         sFramePage[f] = NO_PAGE;
         sFramePinned[f] = 0;
+        sFrameReferenced[f] = 0;
     }
     sNext[0] = sNext[1] = 0;
     memset(&sStats, 0, sizeof(sStats));
@@ -255,15 +270,23 @@ static uint32_t PhysOf(const void* p) {
     return (uint32_t)(uintptr_t)p & 0x1FFFF000u; /* P1 -> physical page */
 }
 
-/* Pick a frame for `page`: frames alternate parity, so frame f has
- * address bit 12 == (f & 1). Skips pinned frames. */
+/* Pick a frame with a per-parity CLOCK/second-chance scan. Frames alternate
+ * parity, so frame f has address bit 12 == (f & 1). A referenced frame gets
+ * one pass with its reference bit cleared; a cold frame is evicted. Pinned
+ * frames are never candidates. Two revolutions suffice to find a candidate
+ * whenever at least one frame of this parity is not pinned. */
 static int PickFrame(uint32_t page) {
     unsigned parity = page & 1u, perParity = sFrameLimit / 2;
-    for (unsigned tries = 0; tries < perParity; tries++) {
+    for (unsigned scanned = 0; scanned < 2 * perParity; scanned++) {
         unsigned f = 2 * sNext[parity] + parity;
         sNext[parity] = (sNext[parity] + 1) % perParity;
-        if (!sFramePinned[f])
-            return (int)f;
+        if (sFramePinned[f])
+            continue;
+        if (sFrameReferenced[f]) {
+            sFrameReferenced[f] = 0;
+            continue;
+        }
+        return (int)f;
     }
     return -1;
 }
@@ -276,6 +299,7 @@ uint8_t* Fxcg_RomFetch(uint32_t page, bool pin) {
     if (fxcg_rom_phys[page]) { /* already resident */
         for (unsigned f = 0; f < sFrameLimit; f++)
             if (sFramePage[f] == page) {
+                sFrameReferenced[f] = 1;
                 sFramePinned[f] |= pin;
                 return sFrames[f];
             }
@@ -291,10 +315,12 @@ uint8_t* Fxcg_RomFetch(uint32_t page, bool pin) {
         sStats.evictions++;
     }
     sFramePage[f] = NO_PAGE;
+    sFrameReferenced[f] = 0;
     if (!ReadPage(page, sFrames[f]))
         return NULL;
     sFramePage[f] = (uint16_t)page;
     sFramePinned[f] = pin;
+    sFrameReferenced[f] = 1;
     fxcg_rom_phys[page] = PhysOf(sFrames[f]);
     sStats.fetches++;
     return sFrames[f];
@@ -384,7 +410,7 @@ bool Fxcg_RomInitWith(unsigned frames) {
     BOOTLOG("rom: pak open, rom=%u bytes, pages=%u, baseline=%u",
             (unsigned)sRomSize, (unsigned)sPageCount, (unsigned)sBaselineCount);
     BOOTLOG_FLUSH();
-#ifdef TMC_FXCG_BOOTLOG
+#ifdef TMC_FXCG_PAK_STRESS
     /* Isolate the reset seen while pinning: inflate from memory with no
      * file I/O, then file reads with no inflate, timestamped (RTC ticks,
      * 128 Hz), before the normal start-up. */
@@ -438,27 +464,11 @@ bool Fxcg_RomInitWith(unsigned frames) {
         BOOTLOG_FLUSH();
     }
 #endif
-    /* Every room needs the baseline: load it now and keep it, leaving at
-     * least a quarter of each parity's frames free for room pages. */
-    unsigned pinned[2] = { 0, 0 }, pinLimit = (sFrameLimit / 2) * 3 / 4;
-    for (uint32_t i = 0; i < sBaselineCount; i++) {
-        uint32_t page = ROM_PAGES;
-        for (uint32_t p = 0; p < ROM_PAGES; p++)
-            if (sSlot[p] == sBaseline[i]) {
-                page = p;
-                break;
-            }
-        if (page == ROM_PAGES || pinned[page & 1] >= pinLimit)
-            continue;
-        if (!Fxcg_RomFetch(page, true))
-            return false;
-        pinned[page & 1]++;
-        if ((pinned[0] + pinned[1]) % 32 == 1) {
-            BOOTLOG("rom: pinned %u pages (last %u)", pinned[0] + pinned[1], (unsigned)page);
-            BOOTLOG_FLUSH();
-        }
-    }
-    BOOTLOG("rom: baseline done, pinned %u+%u", pinned[0], pinned[1]);
+    /* The baseline is metadata for optional prefetch planning, not a
+     * requirement to inflate those pages at startup. A fault loads only the
+     * page the CPU touched; CLOCK later reclaims cold frames. */
+    BOOTLOG("rom: baseline deferred count=%u; pages inflate on demand",
+            (unsigned)sBaselineCount);
     BOOTLOG_FLUSH();
 #endif
     gRomData = (unsigned char*)(uintptr_t)FXCG_ROM_WINDOW;

@@ -292,6 +292,24 @@ jobs:
             d1-nopak-emulator.txt
           if-no-files-found: ignore
 
+      - name: Test ROM page-cache replacement on the host
+        run: |
+          python3 tests/fxcg50-d1-pager-probe/make_test_pak.py /tmp/cache-test.pak 4096
+          python3 - <<'PY'
+          import struct
+          with open("/tmp/cache-test.gba", "wb") as rom:
+              for page in range(4096):
+                  raw = b"".join(struct.pack(">I", (page << 16) ^ offset ^ 0x5A000000)
+                                 for offset in range(0, 4096, 4))
+                  rom.write(raw)
+          PY
+          cc -O2 -DTMC_FXCG_D1_PAGER=1 -DFXCG_ROM_HOST=1 \
+            -Iport/fxcg -Iexternal/fxLauncher/lib/cglink/include \
+            port/fxcg/tests/test_rom_cache.c port/fxcg/fxcg_rom.c \
+            external/fxLauncher/lib/cglink/src/inflate.c \
+            -o /tmp/test_fxcg_rom_cache
+          /tmp/test_fxcg_rom_cache /tmp/cache-test.gba /tmp/cache-test.pak
+
       - name: Build hardware D1 pager probe and Picori with the D1 pager
         shell: bash
         run: |
@@ -304,7 +322,7 @@ jobs:
             sh -c 'fxsdk build-cg -c -DTMC_FXCG_EMULATOR_TEST=OFF -DTMC_FXCG_D1_PAGER=ON -DTMC_FXCG_BOOTLOG=ON -DTMC_FXCG_D1_PAGER_PROBE=ON && fxsdk build-cg'
           mkdir -p build/hardware-addins
           cp port/fxcg/D1-PAGER-PROBE.g3a build/hardware-addins/D1-PAGER-PROBE.g3a
-          cp port/fxcg/Picori.g3a build/hardware-addins/Picori-D1-STRESS.g3a
+          cp port/fxcg/Picori.g3a build/hardware-addins/Picori-D1-LAZY.g3a
           (cd build/hardware-addins && sha256sum *.g3a | tee SHA256SUMS)
 
       - name: Upload D1 pager hardware add-ins (run the probe first)

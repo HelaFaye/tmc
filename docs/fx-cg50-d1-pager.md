@@ -50,9 +50,13 @@ TLB miss:
 - Frames are split by page parity. The SH-4A operand cache is virtually
   indexed, and a frame is written through P1 but read through the window, so
   both aliases need the same index bit 12.
-- The pak's baseline pages (load phase plus boot capture) are loaded at start
-  and pinned, up to three quarters of each parity's frames. The rest rotate
-  first in, first out.
+- PCPK's baseline table is retained as metadata for future prefetch planning;
+  it is **not** inflated at startup. A page is read and inflated only on its
+  first actual CPU access, then cached in one of the 352 frames.
+- Replacement uses a per-parity CLOCK/second-chance scan. Recently accessed
+  pages get another turn; cold pages are discarded. Explicitly pinned pages
+  remain available for probes and future bounded prefetch use, but normal
+  faults do not pin pages.
 - Evicting a frame first drops its old window page from the UTLB.
   `fxcg_p2_tlb.S` is copied to a P2 buffer and run there (SH4AL-DSP
   manual 7.6). It clears V in the address-array entry with that VPN, then

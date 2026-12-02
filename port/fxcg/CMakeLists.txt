@@ -32,6 +32,7 @@ option(TMC_FXCG_D1_MAP_PROBE
 option(TMC_FXCG_COLD_DATA_TLB_MISS_PROBE
     "Build a hardware-only controlled cold data-TLB miss/refill probe" OFF)
 option(TMC_FXCG_BOOTLOG "Picori writes /PICORI.LOG at start-up steps (diagnostic)" OFF)
+option(TMC_FXCG_PAK_STRESS "Run the 3,000-inflate and 3,000-read startup stress loop" OFF)
 option(TMC_FXCG_D1_PAGER
     "Build Picori with the D1 ROM window (TLB-miss pager reading Picori.pak); default stays fail-closed" OFF)
 option(TMC_FXCG_D1_PAGER_PROBE
@@ -124,6 +125,9 @@ if(TMC_FXCG_D1_PAGER)
 endif()
 if(TMC_FXCG_BOOTLOG)
     target_compile_definitions(picori PRIVATE TMC_FXCG_BOOTLOG=1)
+endif()
+if(TMC_FXCG_PAK_STRESS)
+    target_compile_definitions(picori PRIVATE TMC_FXCG_PAK_STRESS=1 TMC_FXCG_BOOTLOG=1)
 endif()
 if(TMC_FXCG_D1_PAGER)
     target_include_directories(picori PRIVATE ${CGLINK_DIR}/include)

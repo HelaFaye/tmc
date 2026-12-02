@@ -37,6 +37,8 @@ int main(int argc, char** argv) {
         return 1;
     }
     int failures = 0, present = 0, absent = 0;
+    uint32_t hotPages[10];
+    unsigned hotPageCount = 0;
     /* Two passes in different orders so frames are evicted and reused. */
     for (int pass = 0; pass < 2; pass++) {
         for (uint32_t i = 0; i < 4096; i++) {
@@ -51,6 +53,8 @@ int main(int argc, char** argv) {
                 continue;
             }
             present += pass == 0;
+            if (pass == 0 && !(page & 1) && hotPageCount < 10)
+                hotPages[hotPageCount++] = page;
             if (((uintptr_t)frame >> 12 & 1) != (page & 1)) {
                 fprintf(stderr, "page %u: frame parity differs\n", page);
                 failures++;
@@ -89,5 +93,33 @@ int main(int argc, char** argv) {
     Fxcg_RomGetStats(&st);
     printf("pak pages %d, absent %d, fetches %u, evictions %u, pinned %d, failures %d\n", present, absent,
            st.fetches, st.evictions, npin, failures);
+
+    /* Reopen/reset the host cache and verify that a recently-used even page
+     * receives its CLOCK second chance under same-parity cache pressure. */
+    if (hotPageCount == 10) {
+        if (!Fxcg_RomInitHost(argv[2], FRAMES)) {
+            fprintf(stderr, "reopen for CLOCK test: %s\n", Fxcg_RomError());
+            failures++;
+        } else {
+            for (unsigned i = 0; i < 8; i++)
+                if (!Fxcg_RomFetch(hotPages[i], false)) {
+                    fprintf(stderr, "CLOCK setup page %u: %s\n", hotPages[i], Fxcg_RomError());
+                    failures++;
+                }
+            if (!Fxcg_RomFetch(hotPages[8], false) ||
+                !Fxcg_RomFetch(hotPages[1], false) ||
+                !Fxcg_RomFetch(hotPages[9], false)) {
+                fprintf(stderr, "CLOCK pressure fetch failed: %s\n", Fxcg_RomError());
+                failures++;
+            } else if (!fxcg_rom_phys[hotPages[1]]) {
+                fprintf(stderr, "CLOCK evicted recently-used page %u\n", hotPages[1]);
+                failures++;
+            } else {
+                puts("CLOCK retained recently-used page under same-parity pressure");
+            }
+        }
+    } else {
+        puts("CLOCK hot-page test skipped: pak has fewer than 10 even pages");
+    }
     return failures ? 1 : 0;
 }

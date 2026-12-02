@@ -34,9 +34,11 @@ linker symbols. It accepts only room runs with a zero process exit status,
 post-intro seed evidence, a complete ROM-touch summary matching the touch log,
 and a confirmed requested destination. Expected unreachable/redirected rooms
 are excluded; missing or inconsistent run evidence aborts packaging. It collects
-both `load` and `play` records from accepted runs. The union of load-phase pages is promoted into the common resident
-baseline, so the game can resolve its ROM header and pointer tables before
-room-specific paging starts. Repeated captures of one room are unioned across
+both `load` and `play` records from accepted runs. The union of load-phase
+pages is promoted into PCPK's common baseline metadata, alongside pages
+shared by the captured rooms. This records likely startup/common working-set
+pages but does not force them into RAM: the D1 runtime now fetches and inflates
+only when the game first touches a page. Repeated captures of one room are unioned across
 all supplied directories. Each distinct 4 KiB page is stored once and
 independently raw-DEFLATE-compressed (or stored raw when compression expands
 it). Every page is decompressed again and byte-compared against the source
@@ -66,7 +68,7 @@ the earlier pak.
 - `rom_touch_boot.sh <tmc_pc> <baserom.gba> boot-touch.txt` records power-on
   through the title screen, file select and a new file, also ROM-only.
 - Pass that log to the packer with `--boot=boot-touch.txt`; its pages join
-  the pinned baseline:
+  the baseline metadata set (for optional prefetch planning):
 
 ```sh
 scripts/fxcg/prepare_calculator_data.sh baserom.gba Picori.pak \
@@ -110,15 +112,16 @@ window served only from the pak, through the pager's own reader and
 cache (`fxcg_rom.c`, `FXCG_ROM_HOST`); a page the pak lacks stops the run
 with `MISSING_PAGE <page>`. With the rebuilt pak (1,205 pages, 280 in the
 baseline, 2.68 MiB) all 12,000 frames match the full-ROM run. The baseline
-is now larger than the 264 frames the pager pins; the rest are fetched
-on demand.
+contains 280 entries. These are now fetched lazily like all other pages;
+none are pinned automatically at startup.
 
 ### Whole-ROM pak (recommended for first hardware runs)
 
 `build_page_pak.py ... --all` stores all 4,096 ROM pages: 7.7 MiB, well
 inside the fx-CG50's storage memory, so no room can stop on a missing
-page. Room sweeps become optional; the boot captures still decide which
-pages are pinned at start:
+page. Room sweeps become optional; boot captures still populate baseline
+metadata for possible prefetch, but the current runtime does not preload
+or pin them:
 
 ```
 python3 scripts/fxcg/build_page_pak.py baserom.gba Picori.pak --all \
