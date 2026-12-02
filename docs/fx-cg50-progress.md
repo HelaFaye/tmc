@@ -9,7 +9,7 @@ with every step that changes what is known.
 
 ### 2026-12-02: PR-head verification refresh
 
-The source/test implementation remains at `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`; PR head `4b722bf09d10b38ca068a50fe609097b20835e1a` refreshes the handoff and progress documentation.
+The source/test implementation remains at `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`; CI-tested PR snapshot `4b722bf09d10b38ca068a50fe609097b20835e1a` was followed by documentation-only commits `a740ddc36ffca197f40cee209b9e1ea2043c40b1` and `b0526fe143833f6cab29e37ef8e340a1b020d5bb` refreshing the handoff and this log.
 
 Verified on the current PR head:
 
