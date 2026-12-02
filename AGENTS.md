@@ -107,3 +107,13 @@ TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --n
 - Preserve ROM provenance and region identity. Verify supplied ROM hashes against the supported values, keep copyrighted ROMs out of the repository and CI artifacts, and use synthetic ROM fixtures where full game data is unnecessary.
 - For rendering, audio, input, memory layout, or timing changes, add a regression test or capture when practical and compare against a known-good baseline. Keep performance claims tied to the same scene, build options, device, and repeatable measurements.
 - Make CI do the repeatable work: maintain the existing cross-platform build matrix and add targeted tests for regressions rather than relying on manual smoke tests alone. Verify the actual Actions run before calling CI green.
+
+## Regular upstream and dependency review
+
+This fork builds on the Zelda Minish Cap decompilation and consumes third-party rendering/audio components and platform libraries.
+- At the start of work touching an integration, check the authoritative upstream repository, supported development branch, recent commits, tags/releases, changelog, and relevant security advisories.
+- While the integration remains active, repeat this review at least monthly and before releases or major integration milestones. Record the review date, exact upstream refs/versions, relevant changes, and whether each was adopted, deferred, or rejected with a reason.
+- Check for upstream fixes to known local issues, API/ABI changes, compatibility breaks, and security fixes. Do not assume a locally pinned version is current merely because it builds.
+- Compare changes before adopting them. Prefer narrow, reproducible updates or backports over blind merges. Preserve local modifications, patch provenance, hashes, attribution, and license notices.
+- Run the upstream component's applicable tests and this repository's integration tests after updates. Keep version pins when a newer revision is not yet validated, and explain why.
+- Contribute generally useful fixes to the project that owns the defect when appropriate; link the upstream issue, PR, or commit in the local progress/handoff record.
