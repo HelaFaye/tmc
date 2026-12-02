@@ -6,6 +6,23 @@ startup working-set finding and test sequence are in
 [`fx-cg50-d1-paging-spike.md`](fx-cg50-d1-paging-spike.md). Update this file
 with every step that changes what is known.
 
+### 2026-12-02: completion-port diagnostic follow-up
+
+The test-only emulator reported `Invalid memory read at fffff004` after D1 probe completion. The first attempted mitigation added a guard at the start of `runIterationsCPU()` to stop guest instruction execution once `mmuDone` is set (commit `205501669e638957ef27d74a3c740816fcddce45`). **That did not resolve the observed warning.** Run [46895019508](https://github.com/HelaFaye/tmc/actions/runs/46895019508) still produced it in the raw emulator job output and in the synthetic, PCPK and missing-pak reports I downloaded. Its warning checks were a false green because the shell pipeline teed stdout only and did not include the diagnostic stream.
+
+Follow-up commit `b97d7dbe089b2441ba4597dc1cdf70ad7ba41808` now:
+- redirects both stdout and stderr through `tee` for all three D1 emulator modes;
+- adds a targeted `D1_EMU_INVALID_READ` trace at the upstream emulator's invalid-read site when the address is `0xfffff004`, recording instruction PC, instruction word, SR, r0-r5 and PR;
+- keeps the workflow assertion that rejects the invalid read, now against the combined output.
+
+**Verification of this follow-up is pending.** Current-head runs at the time of this update:
+- [Emulator run 46896525754](https://github.com/HelaFaye/tmc/actions/runs/46896525754): in progress, building the pinned fxSDK/toolchain image.
+- [mGBA tooling run 46896525377](https://github.com/HelaFaye/tmc/actions/runs/46896525377): passed.
+- [Big-endian host check 46896525468](https://github.com/HelaFaye/tmc/actions/runs/46896525468): in progress.
+- [Multi-platform CI 46896525962](https://github.com/HelaFaye/tmc/actions/runs/46896525962): in progress; macOS ARM64 is the intentionally cancelled matrix lane.
+
+Do not mark the emulator diagnostic fixed until run 46896525754 proves that the trace/assertion behaves as intended. If the diagnostic remains, inspect the emitted instruction word and register snapshot and trace the actual SH-4 access path. Do not invent a read value for the write-only port. The previous successful artifact remains [15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432), with verified probe SHA-256 `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603` and lazy game SHA-256 `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
+
 ### 2026-12-02: catch-up from the last implementation commit
 
 The last implementation/test commit is `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. At the start of this catch-up the PR head was `3b48446c22b77b54b423022dd1bd1027c96925c2`; comparing those revisions showed nine documentation-only commits touching only this progress log and the engineering handoff. This refresh is documentation-only as well; no implementation source, assembly, tests, or workflow files changed after the implementation baseline.

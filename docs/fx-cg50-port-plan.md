@@ -370,6 +370,8 @@ removed; baseline entries are metadata, not mandatory pinned pages.
 - [mGBA collector run 46890987654](https://github.com/HelaFaye/tmc/actions/runs/46890987654) and [big-endian host compile/link run 46890987857](https://github.com/HelaFaye/tmc/actions/runs/46890987857) passed. The latter does not establish runtime frame parity because private ROM assets are not configured.
 - [Multi-platform run 46890987928](https://github.com/HelaFaye/tmc/actions/runs/46890987928) completed: Android, Linux x86_64/ARM64, Windows x86_64/ARM64 and macOS x86_64 passed. macOS ARM64 was intentionally cancelled, which is why the aggregate run conclusion is `cancelled`.
 
+**Harness diagnostic follow-up (2026-12-02):** commit `205501669e638957ef27d74a3c740816fcddce45` adds a CPU-loop completion guard, but run 46895019508 still emitted the invalid read. The first grep checks missed it because stderr was not captured by `tee`. Commit `b97d7dbe089b2441ba4597dc1cdf70ad7ba41808` now captures stdout+stderr and prints the guest instruction/register context for reads of `0xfffff004`; current verification is pending in run [46896525754](https://github.com/HelaFaye/tmc/actions/runs/46896525754). The engineer must inspect the new trace and not call this fixed based on the earlier false-green run.
+
 **Still unproven:** all of the above D1 results are host/emulator/build evidence. No fresh physical fx-CG50 run of the lazy pager has been recorded, and the emulator's test-only done-port path still prints `Invalid memory read at fffff004` after the probe result. The exact guest instruction has not been isolated.
 
 **Next actions:**

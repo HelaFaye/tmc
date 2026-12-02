@@ -8,6 +8,45 @@
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
 
+## Engineer continuation handoff — current head `b97d7dbe089b2441ba4597dc1cdf70ad7ba41808`
+
+**Repository:** `HelaFaye/tmc`  
+**Branch:** `wip/fxcg-pak-read-stress-isolation`  
+**PR:** [#1](https://github.com/HelaFaye/tmc/pull/1), open and draft  
+**Previous verified implementation baseline:** `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`  
+**Latest commits after that baseline:** documentation refreshes, then emulator test-harness changes `205501669e638957ef27d74a3c740816fcddce45` and `b97d7dbe089b2441ba4597dc1cdf70ad7ba41808`. The latter two modify only the test-only Casio emulator harness/workflow, not the calculator pager implementation.
+
+### Where the project stands
+
+The D1 pager and PCPK demand reader are implemented behind the opt-in `TMC_FXCG_D1_PAGER` build option. The default calculator build remains fail-closed. The 352-frame cache is parity split (176 even / 176 odd), uses CLOCK replacement, and no longer eagerly inflates/pins the 280-page baseline. Nonresident page misses run the aligned file read and DEFLATE in the normal-context upcall; the TLB-miss handler itself does not perform I/O or decompression.
+
+Current confirmed evidence:
+- [mGBA tooling run 46896525377](https://github.com/HelaFaye/tmc/actions/runs/46896525377) passed on current head. Earlier same-project run [46890987654](https://github.com/HelaFaye/tmc/actions/runs/46890987654) also passed the synthetic runtime `GBALoadMultiple()` counter test.
+- [Emulator run 46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802) passed the ordinary Picori smoke test, P2 SR readback, eight synthetic pager stages, eight PCPK-backed stages, missing-pak fail-closed, host CLOCK regression and hardware add-in build. PCPK measurements: 3,607 file reads / 6,391,180 bytes; 3,092 fetches; 3,084 evictions and invalidations; 3,091 upcalls; zero register mismatches.
+- [Big-endian host build 46890987857](https://github.com/HelaFaye/tmc/actions/runs/46890987857) passed compile/link. Private-ROM runtime frame parity was not run.
+- [Multi-platform run 46890987928](https://github.com/HelaFaye/tmc/actions/runs/46890987928) completed: Android, Linux x86_64/ARM64, Windows x86_64/ARM64 and macOS x86_64 passed; macOS ARM64 was intentionally cancelled. The aggregate workflow conclusion is cancelled solely because of that excluded lane.
+- Latest hardware artifact currently available and checksum-verified is [15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432): `D1-PAGER-PROBE.g3a` SHA-256 `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; `Picori-D1-LAZY.g3a` SHA-256 `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`. A newer hardware artifact may be produced by run 46896525754 when its build finishes; use it if present, and independently verify its manifest before distributing it.
+
+### Important diagnostic status: not fixed yet
+
+The emulator logs `Invalid memory read at fffff004` after the D1 result. The warning was at PC `003003f8` in the synthetic probe and `003003fa` in the PCPK and missing-pak probes.
+
+Commit `205501669e638957ef27d74a3c740816fcddce45` added an interpreter-loop guard that returns from `runIterationsCPU()` when `mmuWindowActive && mmuDone`. However, [run 46895019508](https://github.com/HelaFaye/tmc/actions/runs/46895019508) still showed the invalid read; the guard must not be claimed as a fix.
+
+The false-green cause was identified: the workflow piped emulator stdout through `tee`, but did not redirect stderr. The warning was consequently absent from the artifact text files that the `grep` assertion checked. Commit `b97d7dbe089b2441ba4597dc1cdf70ad7ba41808` redirects both streams (`2>&1 | tee`) for synthetic, PCPK and missing-pak tests, and splices a targeted `D1_EMU_INVALID_READ` trace into the copied emulator's `readMemory()` path for address `0xfffff004`. It records the instruction PC/word, SR, r0-r5 and PR. It keeps a hard CI assertion that rejects the warning.
+
+At handoff time, [run 46896525754](https://github.com/HelaFaye/tmc/actions/runs/46896525754) is still in progress. Its emulator job was building the toolchain; the mGBA run passed, big-endian and multi-platform runs were still in progress. The diagnostic fix is therefore **unverified**.
+
+### Exact next steps
+
+1. **Finish run 46896525754 first.** Inspect job conclusion and download both report artifacts: `fxcg50-d1-pager-emulator-report` and `fxcg50-d1-pak-emulator-report`. Confirm the warning is actually absent from the combined output. If the workflow fails, extract the `D1_EMU_INVALID_READ instruction_pc=... instruction=...` line and keep the report artifact (the upload steps use `if: always()`).
+2. **Trace the SH-4 instruction, do not suppress it.** Use the emitted instruction word and PC to identify the instruction in the pinned emulator's decoder. Cross-check the guest code around the reported PC using the linked SH-4 ELF/disassembly from the toolchain build. Determine whether the CPU is performing an unexpected load from the write-only completion port, whether an SH-4 opcode is decoded incorrectly, or whether the test completion stub/compiler output is wrong. The C helper `EmuDone()` writes `*(volatile uint32_t *)0xfffff004 = code` and then spins; the emulator intercepts that address only in `mmuSpecialWrite()`. Check whether the memory write hook is reached and whether `mmuDone` becomes nonzero before the invalid read. Do not add a guessed read value merely to turn CI green.
+3. **Re-run all three emulator paths after the fix:** synthetic pages, PCPK-backed I/O and missing-pak rejection. Require all eight stage PASS lines, `REGS_MISMATCH_MASK=0000`, expected done codes (0 for PASS, 1 for missing pak), nonzero PCPK reads, and no invalid read diagnostic.
+4. **Physical fx-CG50 remains the primary product gate.** Use the newest checksum-verified `fxcg50-d1-pager-hardware` artifact. Run `D1-PAGER-PROBE.g3a` first on OS 3.20.0202; retrieve `/D1-PAGER.TXT`; require all eight stages and zero register mismatch. Only then run `Picori-D1-LAZY.g3a` with the same valid `/Picori.pak`; retrieve `/PICORI.LOG`. Check deferred baseline (`baseline deferred count=280; pages inflate on demand`), `Port_LoadRom done`, title/file select, starting room, room changes, doors/warps, repeated room visits and a longer uninterrupted session. Record resets, stalls, missing pages and frame continuity. Emulator PASS is not hardware validation.
+5. **Do not start Phase 2/ESP32 integration yet.** Keep focus on making the stand-alone calculator game reliable. After physical stability, measure cold-page miss latency and frame overruns; implement bounded room-manifest read-ahead only if measurement justifies it. Recompute parity-aware cache reserve/working-set needs from accepted manifests before tuning cache sizes.
+6. **Resume TAS telemetry only when the inputs exist.** The public files 637852173689250849 (18,653 frames) and 637849923224841720 (19,043 frames) are opening segments, not full 100% movies. A verified Japanese 100% BK2 + manifest, private Japanese ROM access, `ASSETS_TOKEN`/`ASSETS_REPO`, and `TAS_CHECKPOINT_KEY` are still needed. Cross-run automatic continuation requires both TAS workflow definitions on default branch `master`. After that, prove uninterrupted-vs-split final state and counter equality and force an interrupted Actions run to test restoration. Native TMC replay uses `TMC_TAS_INPUT_FILE` plus `TMC_ROM_TOUCH_LOG`; compare functional milestones, but remember the native logger is first-touch coverage, not frequency telemetry.
+7. **Keep PR #1 draft.** Do not merge or disable fail-closed defaults until physical pager/gameplay evidence is recorded and the emulator diagnostic has a real explanation.
+
 ## Latest catch-up (2026-12-02)
 
 The last implementation/test commit remains `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. At the start of this catch-up the PR head was `3b48446c22b77b54b423022dd1bd1027c96925c2`; the nine commits between them changed only the progress log and handoff. This refresh is documentation-only; no implementation, assembly, test or workflow changes were made.

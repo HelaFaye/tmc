@@ -121,3 +121,22 @@ mapped to an exact instruction/source yet. The add-in/harness still reports
 `D1_EMU_DONE_CODE=0` for successful probes and `1` for the missing-pak
 case. This diagnostic must be traced, not suppressed with an invented read
 value and not assumed to be a physical-calculator failure.
+
+## Diagnostic follow-up (2026-12-02)
+
+A completion-port guard was added to the copied interpreter, but the next
+emulator run still emitted `Invalid memory read at fffff004`. The original
+workflow checked only the `tee` file and did not redirect stderr, so its
+negative grep was not a reliable absence check.
+
+The current harness commit redirects stderr into the report for synthetic,
+PCPK and missing-pak runs and injects a targeted `D1_EMU_INVALID_READ` trace
+when `readMemory()` receives `0xfffff004`. The trace records the guest
+instruction PC/word, SR, r0-r5 and PR. Workflow run
+[46896525754](https://github.com/HelaFaye/tmc/actions/runs/46896525754) is
+pending at the time of this document refresh. A genuine pass requires all
+three combined-output reports to contain no invalid read and all pager
+assertions to remain green. Otherwise, use the emitted instruction word to
+trace the actual SH-4 instruction or correct the test completion stub. Do not
+invent a read value for the write-only completion port.
+
