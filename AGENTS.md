@@ -1,101 +1,48 @@
-# Repository Guidelines
+# AGENTS.md — fx-CG50 port branch
 
-## Project Overview
-Project Picori is a native PC port of **The Legend of Zelda: The Minish Cap**. It builds the zeldaret/tmc decompilation as a C/C++ SDL3 application, replacing GBA hardware with PC shims, VirtuaPPU rendering, and agbplay/VirtuaAPU audio. A SHA1-valid ROM is required for full asset extraction and runtime data.
+This branch ports Project Picori to the Casio fx-CG50. It is a separate target from the SDL3 desktop build: do not treat a successful PC build as calculator evidence, and do not pull PC-only subsystems into the calculator target without an explicit design decision.
 
-## Architecture & Data Flow
-- Entry flow: `port/port_main.c` initializes SDL3, assets, audio, input, and PPU, then enters `AgbMain()` in `src/main.c`.
-- Game loop: input read -> task dispatcher (`TITLE`, `FILE_SELECT`, `GAME`, etc.) -> entity/script/UI/audio updates -> PPU render (`port/ppu`) -> SDL3 present.
-- Core state is GBA-style global data: `gMain`, `gScreen`, `gUI`, `gSave`, `gRoomControls`, `gRoomVars`, `gEntityLists`.
-- Entity system: fixed pool, max 72 entities, kinds include player, enemies, projectiles, objects, NPCs, player items, and managers. See `include/entity.h`, `src/entity.c`.
-- Rendering: GBA VRAM/OAM/palettes -> `port/ppu/src/mode*.c` -> `port/port_ppu.cpp` -> SDL_Renderer or optional SDL_GPU (`port/port_gpu_renderer.cpp`).
-- Assets: ROM -> `asset_extractor`/asset pipeline -> `assets/` or `dist/<version>/assets/`; runtime fallback can self-extract in slim builds.
-- PPU changes: the software PPU is vendored in-tree at `port/ppu/` — edit it directly and guard with `tools/ppu_parity_check.sh` (byte-exact render parity gate). No submodule, no patches.
+## 1. Read the active engineering record first
+- Read `docs/fx-cg50-port-plan.md`, `docs/fx-cg50-progress.md`, the latest D1 paging/probe notes, and any current `docs/handoff-fxcg50-*.md` before changing the calculator port.
+- Verify the checked-out branch and commit. The calculator work lives on `fx-cg50` and related WIP branches; do not assume `master` is the active worktree.
+- Keep the plan, progress log, probe notes, and engineer handoff synchronized with actual code and CI evidence. Update the relevant records at the end of each substantial work session.
+- Preserve user work and ROM provenance. Never commit ROM images, ROM-derived assets, proprietary data, credentials, or local calculator dumps.
 
-## Key Directories
-- `src/` — decompiled game logic: tasks, entities, enemies, objects, NPCs, UI, rooms, scripts, sound.
-- `include/` — shared GBA engine structs, globals, entity/save/screen/map definitions.
-- `port/` — PC port layer: SDL3 entry, renderer, audio, ROM loading, assets, config, ImGui/debug UI, save, crash reports.
-- `port/ppu/` — vendored software GBA PPU renderer (GPL-3.0; was the `libs/ViruaPPU` submodule).
-- `libs/VirtuaAPU/`, `libs/agbplay_core/` — audio emulation/playback components.
-- `tools/` — build-time tools and asset utilities; `tools/CMakeLists.txt` builds many helper binaries.
-- `scripts/` — developer/debug helpers such as `scripts/mazaal_gdb.gdb`.
-- `docs/` — audits, parity notes, widescreen/audio/perf design documents.
-- `mods/` — runtime asset override mods; see `mods/README.md`.
-- `.github/workflows/` — CI/release matrix definitions.
+## 2. Calculator target is not the PC target
+- Target: Casio fx-CG50 / SH7305 (SH-4A), 32-bit big-endian, no FPU, running under fxSDK/Gint. Record the exact fxSDK/Gint revisions, calculator OS, emulator revision, and build flags for every relevant result.
+- Keep the calculator platform implementation in `port/fxcg/`. The PC SDL3, ImGui, SDL_GPU, desktop audio, and other PC-only components must not leak into the calculator link or runtime.
+- Preserve GBA game semantics while keeping the calculator ABI, memory layout, endian conversion, alignment, fixed-point arithmetic, stack use, and RAM budget explicit.
+- Do not transfer PC pointers, host packing, little-endian assumptions, or 64-bit layouts into SH-4A code without checking the actual target representation.
+- Distinguish a host-side calculator configuration build from a real SH-4A cross-build, emulator run, and physical fx-CG50 result.
 
-## Development Commands
-```bash
-# Recommended full build; prompts when needed and stages dist/USA or dist/EU
-python3 build.py --usa
-python3 build.py --eur
+## 3. D1 paging and startup safety
+- The D1 ROM window and its TLB refill/eviction path are privileged, architecture-sensitive code. Read the current paging design and the relevant SH-4A hardware manual and Gint implementation before changing exception, P1/P2, UTLB, ITLB, or `LDTLB` behavior.
+- Preserve the fail-closed startup gate: do not enable normal ROM-backed game execution until the current D1 hardware requirements have been proven on the actual target. A passing software probe or patched emulator is not hardware proof.
+- Treat the P2 trampoline, register preservation, exception state, branch delay slots, cache invalidation, TLB ordering, and all post-TLB memory accesses as explicit invariants. Add a focused regression for each corrected failure mode.
+- Keep read-only OS-state probes separate from experiments that modify TLB state. Do not run a probe against a real calculator merely because its add-in compiles; follow the plan's exact safe sequence and retain its output.
+- Test missing, corrupt, short, and boundary page reads. Validate the page-pak identity, index, offsets, lengths, checksums, and decompression result before exposing page contents to game code.
 
-# Slim build: binary + embedded extractor fallback, skips full asset staging
-python3 build.py --usa --slim
+## 4. Page-pak and fxLauncher contract
+- The `external/fxLauncher` submodule provides the calculator link/page-pak reader and decompression components. Inspect its exact checked-out commit and local changes before using or updating it.
+- Keep PCPK format, page size, raw/DEFLATE representation, index, cache policy, framing, protocol version, and resume semantics consistent between Picori and fxLauncher. Update both sides' design records when a shared contract changes.
+- Do not bypass the bounded cache or turn page reads into unbounded allocations. Preserve the measured RAM envelope and distinguish add-in RAM, system DRAM, PSRAM, and calculator storage.
+- Treat every preload, cache fill, eviction, failed read, and decompression result as a measurable event when it affects performance or recovery.
 
-# Direct incremental build
-xmake f -y --game_version=USA
-xmake build -y tmc_pc
+## 5. Verification and emulator boundaries
+- Use the existing fx-CG50 workflows and tests as the authoritative starting point: `.github/workflows/fxcg50-emulator.yml`, `.github/workflows/fxcg50-bigendian.yml`, the applicable jobs in `.github/workflows/ci.yaml` and `.github/workflows/_build.yaml`, and the exact scripts named by the active plan.
+- Extend those workflows/jobs when the trigger and purpose fit. Keep distinct calculator-emulator, endian-parity, and hardware-artifact jobs separate only where their target/runtime or evidence boundary genuinely differs. Do not create duplicate build/setup lanes.
+- The pinned Casio emulator can validate only the behavior its model implements. A test-only MMU/TLB extension is not a complete SH7305 or OS emulation. Record which hardware registers, caches, exceptions, system calls, and timings are absent or approximated.
+- Use mGBA only as a reference for GBA game behavior, not as a calculator emulator. `qemu_esp32` is for ESP32 firmware, not SH-4A calculator execution.
+- Preserve byte-exact PPU parity checks with `tools/ppu_parity_check.sh` when the shared renderer changes. The PPU is vendored in-tree at `port/ppu/`; it is not a submodule patch stack.
+- Do not invent an `xmake test` target. Use the test harnesses and commands that actually exist in this branch and the active CI workflows.
 
-# Useful feature builds
-xmake f -y --game_version=USA --gpu_renderer=y
-xmake f -y --pc_sanitize=y
-xmake f -y --widescreen_width=384
+## 6. Hardware and data safety
+- Record calculator model, OS version, add-in hash, toolchain, ROM SHA-1/region, page-pak hash, probe build flags, and exact test procedure for physical evidence.
+- Never claim calculator gameplay, OS compatibility, TLB safety, storage throughput, serial voltage, or timing from a host build or emulator-only result.
+- Use read-only probes by default. TLB-changing, memory-mapping, reset, or OS-interaction experiments require a documented safe state, recovery plan, and explicit authorization.
+- Keep the external ESP32-S3 interface electrically unconnected until voltage levels, pin identity, and the required interface behavior have been independently verified.
 
-# Asset/tool targets
-xmake build -y asset_extractor
-xmake extract_assets
-xmake convert_assets
-xmake build_assets
-
-# Run staged binary
-cd dist/USA && ./tmc_pc
-
-# Headless/smoke run pattern
-TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --no-audio
-```
-
-## Code Conventions & Common Patterns
-- Core engine code is C; port/UI/renderer integration is C++17. Keep the C/C++ boundary explicit with `extern "C"` where needed.
-- Preserve GBA behavior. PC-only fixes should be narrowly scoped and usually guarded with `#ifdef PC_PORT` or port-layer indirection.
-- Prefer fixed-size pools, stack/static buffers, and existing globals over heap allocation in frame/render/update paths.
-- Use existing GBA-style types and packed/layout-sensitive structs. Be careful with bitfields, pointer sizes, alignment, and save/ROM data layouts.
-- Positions and velocities commonly use fixed-point/Q formats; avoid replacing them with floats unless the existing subsystem already does.
-- Entity lifecycle and lists are centralized in `src/entity.c`; do not bypass pool/list helpers.
-- Runtime settings go through `port/port_runtime_config.*` and persist to `config.json`.
-- Logging is mostly `fprintf(stderr, "[tag] ...")`; keep frame-spam conditional or throttled.
-- Rendering changes must respect pitch, visible width, widescreen toggles, SDL state churn, and zero-allocation frame loops.
-- For VirtuaPPU changes, update both the submodule working tree and the corresponding `port/patches/*.patch` entry.
-
-## Important Files
-- `src/main.c` — `AgbMain()` and core task loop.
-- `port/port_main.c` — native process entry and SDL/bootstrap flow.
-- `port/port_ppu.cpp` — PPU presentation, scale/filter/aspect handling.
-- `port/port_gpu_renderer.cpp` / `.h` — optional SDL_GPU presentation path.
-- `port/ppu/src/mode1.c`, `mode2.c` — primary GBA renderer paths.
-- `port/port_runtime_config.cpp` / `.h` — config defaults, input bindings, renderer/upscale/runtime options.
-- `port/port_rom.c` — ROM loading, SHA1/region handling, ROM-derived data setup.
-- `port/port_asset_loader.cpp` — runtime asset lookup and fallback behavior.
-- `port/port_audio.c`, `src/sound.c` — PC audio backend and original sound engine integration.
-- `port/port_imgui_menu.cpp`, `port/port_debug_menu.cpp` — F8 menus and debug tooling.
-- `xmake.lua` — primary build graph, options, packages, submodule patch rules.
-- `build.py` — user-facing build orchestrator.
-- `README.md`, `INSTALL.md`, `CHANGELOG.md` — user setup, build notes, release context.
-
-## Runtime/Tooling Preferences
-- Primary build system: **xmake 2.7.0+**. Use `build.py` for full user-style builds and direct `xmake build -y tmc_pc` for focused incremental checks.
-- Required native deps vary by platform; common deps include `git`, SDL3, libpng, fmt, and nlohmann-json. xmake vendors several packages.
-- Python 3 drives `build.py` and helper generators such as `tools/generate_sounds_embed.py`.
-- CMake is used for tools (`tools/CMakeLists.txt`), not as the main project build entry.
-- Supported staged runtime expects `dist/USA/` or `dist/EU/` with `tmc_pc`, `baserom.gba`, `assets/`, and `sounds.json` unless using slim/self-extract mode.
-- Config and saves are runtime-local: `config.json`, `tmc.sav`, optional save profiles.
-
-## Testing & QA
-- There is currently **no formal unit-test target**; `xmake test` is not valid for this project.
-- Minimum verification for code changes: `xmake build -y tmc_pc` plus a smoke run that reaches `Port layer initialized. Entering AgbMain...`.
-- Full packaging verification: `python3 build.py --usa` or `python3 build.py --eur` when ROM/assets/package behavior is affected.
-- Useful smoke env: `TMC_AUTOPLAY=1`, `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`, and `--no-audio` for headless launch checks.
-- Renderer/PPU changes should test the relevant backend and scale path: software SDL_Renderer, SDL_GPU when enabled, nearest/internal-scale/xBRZ as applicable.
-- Manual QA tools: F8 debug menu, F9 bug report capture, F5/F6 quicksave/load, F7 TTS toggle, F12 upscaler cycle.
-- CI builds a multi-platform matrix via `.github/workflows/_build.yaml`; Linux release checks SDL3 audio backends (`alsa`, `pulseaudio`, `pipewire`).
-- `tools/ppu_bench.c` is a manual VirtuaPPU benchmark/parity helper, not a CI test.
+## 7. Upstream and dependency review
+- Review `zeldaret/tmc` for inherited game code and the exact fxSDK/Gint and fxLauncher revisions for calculator behavior. Compare exact pins; do not blindly merge the desktop project's current branch into the calculator branch.
+- Preserve source provenance and license notices for vendored code. Upstream generic fixes when appropriate, but keep target-specific platform code and patches separable.
+- Update this guide when verified calculator architecture, build commands, probe limits, dependency pins, or hardware safety constraints change. Remove superseded rules instead of appending contradictory notes.
