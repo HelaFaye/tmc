@@ -59,7 +59,7 @@ static void usage(const char* program) {
 	fprintf(stderr,
 	        "Usage: %s --rom FILE --inputs FILE --input-frames N --checkpoint-dir DIR "
 	        "--rom-sha1 HEX --movie-sha256 HEX --input-sha256 HEX --manifest-sha256 HEX "
-	        "--mgba-commit HEX --chunk-frames N [--checkpoint-every N] [--rtc-epoch N] [--resume]\n",
+	        "--mgba-commit HEX --chunk-frames N [--checkpoint-every N] [--rtc-epoch N] [--resume] | --self-test\n",
 	        program);
 }
 
@@ -466,17 +466,6 @@ static bool mkdir_if_needed(const char* path) {
 }
 
 int main(int argc, char** argv) {
-	struct Options options;
-	if (!parse_options(argc, argv, &options)) {
-		usage(argv[0]);
-		return 2;
-	}
-	if (!mkdir_if_needed(options.checkpoint_dir)) {
-		fprintf(stderr, "Cannot create checkpoint directory %s: %s\n",
-		        options.checkpoint_dir, strerror(errno));
-		return 2;
-	}
-
 	if (argc == 2 && !strcmp(argv[1], "--self-test")) {
 		if (!tmcMGbaRomStatsEnable()) return 2;
 		tmcMGbaRomStatsReset();
@@ -505,6 +494,17 @@ int main(int argc, char** argv) {
 		if (!equal) return 6;
 		puts("ROM-STATS-SELF-TEST=PASS reads=3 mirror_aliases=1");
 		return 0;
+	}
+
+	struct Options options;
+	if (!parse_options(argc, argv, &options)) {
+		usage(argv[0]);
+		return 2;
+	}
+	if (!mkdir_if_needed(options.checkpoint_dir)) {
+		fprintf(stderr, "Cannot create checkpoint directory %s: %s\n",
+		        options.checkpoint_dir, strerror(errno));
+		return 2;
 	}
 
 	uint8_t* rom_bytes = NULL;
