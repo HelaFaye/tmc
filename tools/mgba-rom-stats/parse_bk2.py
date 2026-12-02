@@ -17,6 +17,18 @@ from pathlib import Path
 from typing import Any
 
 JP_ROM_SHA1 = "6c5404a1effb17f481f352181d0f1c61a2765c5d"
+
+# Published opening-segment BK2s. These are smoke-test inputs, not 100% movies.
+TASVIDEOS_OPENING_SEGMENTS = {
+    "637852173689250849": {
+        "frames": 18653,
+        "title": "Minish Cap Glitchless | 6.5 second improvement",
+    },
+    "637849923224841720": {
+        "frames": 19043,
+        "title": "Minish Cap Glitchless | First 5 mins",
+    },
+}
 KEY_BITS = {
     "a": 0, "b": 1, "select": 2, "start": 3, "right": 4,
     "left": 5, "up": 6, "down": 7, "r": 8, "l": 9,
@@ -137,6 +149,35 @@ def _archive_member(names: list[str], wanted: str) -> str:
     return matches[0]
 
 
+def _validate_manifest_scope(manifest: dict[str, Any]) -> tuple[str, int | None]:
+    """Return (scope, expected frame count) without conflating clips with 100% TASes."""
+    scope = manifest.get("scope")
+    if scope == "full-run":
+        if manifest.get("goal") != "100%":
+            raise MovieError("full-run TAS manifest goal must be exactly '100%'")
+        if manifest.get("verification_status") != "verified":
+            raise MovieError("full-run TAS verification_status must be 'verified'")
+        return scope, None
+
+    if scope == "opening-segment":
+        file_id = str(manifest.get("tasvideos_file_id", ""))
+        segment = TASVIDEOS_OPENING_SEGMENTS.get(file_id)
+        if segment is None:
+            raise MovieError("opening-segment scope requires a supported TASVideos file ID")
+        if manifest.get("goal") != "glitchless-opening":
+            raise MovieError("opening-segment goal must be exactly 'glitchless-opening'")
+        if manifest.get("verification_status") != "published":
+            raise MovieError("opening-segment verification_status must be 'published'")
+        if manifest.get("expected_frames") != segment["frames"]:
+            raise MovieError("opening-segment expected_frames does not match the published movie")
+        expected_url = "https://tasvideos.org/UserFiles/Info/" + file_id
+        if manifest.get("source_url", "").rstrip("/") != expected_url:
+            raise MovieError("opening-segment source_url does not match its TASVideos file ID")
+        return scope, segment["frames"]
+
+    raise MovieError("TAS manifest scope must be 'full-run' or 'opening-segment'")
+
+
 def parse_movie(
     movie_path: Path,
     rom_path: Path,
@@ -144,18 +185,17 @@ def parse_movie(
     expected_rom_sha1: str = JP_ROM_SHA1,
 ) -> tuple[list[int], dict[str, Any]]:
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict):
+        raise MovieError("TAS manifest must be a JSON object")
     if manifest.get("schema_version") != 1:
         raise MovieError("TAS manifest schema_version must be 1")
-    if manifest.get("goal") != "100%":
-        raise MovieError("TAS manifest goal must be exactly '100%'")
-    if manifest.get("verification_status") != "verified":
-        raise MovieError("TAS manifest verification_status must be 'verified'")
+    scope, expected_frames = _validate_manifest_scope(manifest)
     if manifest.get("region") != "JP":
         raise MovieError("TAS manifest region must be 'JP'")
     if manifest.get("starting_state") != "power_on":
         raise MovieError("TAS must begin from power_on; savestate-anchored movies are not accepted")
     if manifest.get("bios_mode") != "skip":
-        raise MovieError("This runner currently requires a TAS verified with BIOS mode 'skip'")
+        raise MovieError("This runner currently requires BIOS mode 'skip'")
     if not manifest.get("author") or not manifest.get("source_url"):
         raise MovieError("TAS manifest must identify author and source_url")
 
@@ -200,10 +240,18 @@ def parse_movie(
         raise MovieError("savestate-anchored BK2 movies are not supported")
 
     masks, labels = parse_movie_inputs(input_log)
+    if expected_frames is not None and len(masks) != expected_frames:
+        raise MovieError(
+            "opening-segment frame count mismatch: expected %d, got %d"
+            % (expected_frames, len(masks))
+        )
     packed = b"".join(struct.pack("<H", mask) for mask in masks)
     metadata = {
         "schema_version": 1,
-        "goal": "100%",
+        "scope": scope,
+        "goal": manifest["goal"],
+        "expected_frames": expected_frames if expected_frames is not None else len(masks),
+        "tasvideos_file_id": manifest.get("tasvideos_file_id"),
         "region": "JP",
         "rom_sha1": rom_sha1,
         "rom_size": rom_path.stat().st_size,
@@ -238,7 +286,10 @@ def main() -> int:
     (args.output_dir / "input_manifest.json").write_text(
         json.dumps(metadata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    print("Validated Japanese 100% TAS input: %d frames" % len(masks))
+    print(
+        "Validated Japanese %s TAS input: %d frames"
+        % (metadata["scope"], len(masks))
+    )
     print("Movie SHA-256: %s" % metadata["movie_sha256"])
     print("Input SHA-256: %s" % metadata["input_sha256"])
     return 0

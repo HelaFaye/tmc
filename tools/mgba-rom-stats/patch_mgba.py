@@ -280,21 +280,28 @@ def main() -> int:
         "#define TMC_RECORD_INSTRUCTION(address) ((void)0)\n"
         "#endif\n",
     )
+    # Record the opcode consumed by this interpreter step, not the next
+    # address being prefetched. At entry PC is one instruction beyond
+    # prefetch[0], so subtract the instruction width before pipeline advance.
     replace_once(
         arm,
-        "\tcpu->gprs[ARM_PC] += WORD_SIZE_ARM;\n"
-        "\tLOAD_32(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);",
-        "\tcpu->gprs[ARM_PC] += WORD_SIZE_ARM;\n"
-        "\tTMC_RECORD_INSTRUCTION(cpu->gprs[ARM_PC] & ~3u);\n"
-        "\tLOAD_32(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);",
+        "static inline void ARMStep(struct ARMCore* cpu) {\n"
+        "\tuint32_t opcode = cpu->prefetch[0];\n"
+        "\tcpu->prefetch[0] = cpu->prefetch[1];",
+        "static inline void ARMStep(struct ARMCore* cpu) {\n"
+        "\tuint32_t opcode = cpu->prefetch[0];\n"
+        "\tTMC_RECORD_INSTRUCTION((uint32_t)cpu->gprs[ARM_PC] - WORD_SIZE_ARM);\n"
+        "\tcpu->prefetch[0] = cpu->prefetch[1];",
     )
     replace_once(
         arm,
-        "\tcpu->gprs[ARM_PC] += WORD_SIZE_THUMB;\n"
-        "\tLOAD_16(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);",
-        "\tcpu->gprs[ARM_PC] += WORD_SIZE_THUMB;\n"
-        "\tTMC_RECORD_INSTRUCTION(cpu->gprs[ARM_PC] & ~1u);\n"
-        "\tLOAD_16(cpu->prefetch[1], cpu->gprs[ARM_PC] & cpu->memory.activeMask, cpu->memory.activeRegion);",
+        "static inline void ThumbStep(struct ARMCore* cpu) {\n"
+        "\tuint32_t opcode = cpu->prefetch[0];\n"
+        "\tcpu->prefetch[0] = cpu->prefetch[1];",
+        "static inline void ThumbStep(struct ARMCore* cpu) {\n"
+        "\tuint32_t opcode = cpu->prefetch[0];\n"
+        "\tTMC_RECORD_INSTRUCTION((uint32_t)cpu->gprs[ARM_PC] - WORD_SIZE_THUMB);\n"
+        "\tcpu->prefetch[0] = cpu->prefetch[1];",
     )
 
     cmake = source / "CMakeLists.txt"

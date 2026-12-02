@@ -46,6 +46,9 @@ jobs:
       - name: Test encrypted checkpoint round trip and tamper rejection
         run: python3 tools/mgba-rom-stats/test_checkpoint_crypto.py
 
+      - name: Test automatic continuation planning and checkpoint fallback
+        run: python3 tools/mgba-rom-stats/test_continue_run.py
+
       - name: Apply TMC ROM-read instrumentation
         run: |
           python3 tools/mgba-rom-stats/patch_mgba.py build/mgba-src --tmc-source "$GITHUB_WORKSPACE"

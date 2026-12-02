@@ -26,7 +26,8 @@ class TestBk2Parser(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
-    def write_movie(self, *, header_extra="", input_log=None, core_state=False):
+    def write_movie(self, *, header_extra="", input_log=None, core_state=False,
+                    manifest_overrides=None):
         header = (
             "MovieVersion 2\n"
             "Platform GBA\n"
@@ -44,8 +45,9 @@ class TestBk2Parser(unittest.TestCase):
             archive.writestr("Input Log.txt", log)
             if core_state:
                 archive.writestr("CoreState", b"not supported")
-        self.manifest.write_text(json.dumps({
+        manifest = {
             "schema_version": 1,
+            "scope": "full-run",
             "goal": "100%",
             "verification_status": "verified",
             "region": "JP",
@@ -55,7 +57,9 @@ class TestBk2Parser(unittest.TestCase):
             "movie_sha256": hashlib.sha256(self.movie.read_bytes()).hexdigest(),
             "author": "TAS verification fixture",
             "source_url": "https://example.invalid/fixture",
-        }), encoding="utf-8")
+        }
+        manifest.update(manifest_overrides or {})
+        self.manifest.write_text(json.dumps(manifest), encoding="utf-8")
 
     def test_maps_gba_buttons_to_mgba_mask(self):
         masks, labels = parse_movie_inputs(
@@ -79,6 +83,56 @@ class TestBk2Parser(unittest.TestCase):
         data["goal"] = "any%"
         self.manifest.write_text(json.dumps(data))
         with self.assertRaisesRegex(MovieError, "100%"):
+            parse_movie(self.movie, self.rom, self.manifest, self.rom_sha1)
+
+    def test_accepts_published_opening_clip_only_with_published_scope(self):
+        frame_count = 18653
+        input_log = (
+            "LogKey:#|A|B|Select|Start|Right|Left|Up|Down|R|L|\n"
+            + ("|.|.|.|.|.|.|.|.|.|.|\n" * frame_count)
+        )
+        self.write_movie(
+            input_log=input_log,
+            manifest_overrides={
+                "scope": "opening-segment",
+                "goal": "glitchless-opening",
+                "verification_status": "published",
+                "tasvideos_file_id": "637852173689250849",
+                "expected_frames": frame_count,
+                "author": "Technickle",
+                "source_url": "https://tasvideos.org/UserFiles/Info/637852173689250849",
+            },
+        )
+        masks, metadata = parse_movie(self.movie, self.rom, self.manifest, self.rom_sha1)
+        self.assertEqual(len(masks), frame_count)
+        self.assertEqual(metadata["scope"], "opening-segment")
+        self.assertEqual(metadata["goal"], "glitchless-opening")
+        self.assertEqual(metadata["expected_frames"], frame_count)
+
+    def test_rejects_opening_clip_with_wrong_published_frame_count(self):
+        self.write_movie(manifest_overrides={
+            "scope": "opening-segment",
+            "goal": "glitchless-opening",
+            "verification_status": "published",
+            "tasvideos_file_id": "637852173689250849",
+            "expected_frames": 3,
+            "author": "Technickle",
+            "source_url": "https://tasvideos.org/UserFiles/Info/637852173689250849",
+        })
+        with self.assertRaisesRegex(MovieError, "expected_frames"):
+            parse_movie(self.movie, self.rom, self.manifest, self.rom_sha1)
+
+    def test_rejects_unknown_opening_segment_id(self):
+        self.write_movie(manifest_overrides={
+            "scope": "opening-segment",
+            "goal": "glitchless-opening",
+            "verification_status": "published",
+            "tasvideos_file_id": "000000000000000000",
+            "expected_frames": 3,
+            "author": "Technickle",
+            "source_url": "https://tasvideos.org/UserFiles/Info/000000000000000000",
+        })
+        with self.assertRaisesRegex(MovieError, "supported TASVideos file ID"):
             parse_movie(self.movie, self.rom, self.manifest, self.rom_sha1)
 
     def test_rejects_wrong_rom_hash(self):

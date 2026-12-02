@@ -1,6 +1,7 @@
 #include <mgba/core/config.h>
 #include <mgba/core/core.h>
 #include <mgba/core/interface.h>
+#include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/input.h>
 #include <mgba/internal/gba/romstats.h>
 #include <mgba-util/vfs.h>
@@ -465,13 +466,19 @@ static bool mkdir_if_needed(const char* path) {
 	return mkdir(path, 0775) == 0;
 }
 
+static uint32_t read_le32(const uint8_t* p) {
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+	       ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
 int main(int argc, char** argv) {
 	if (argc == 2 && !strcmp(argv[1], "--self-test")) {
 		if (!tmcMGbaRomStatsEnable()) return 2;
 		tmcMGbaRomStatsReset();
-		tmcMGbaRomStatsRecord(0x08000000u);
-		tmcMGbaRomStatsRecord(0x0A000000u);
-		tmcMGbaRomStatsRecord(0x08001004u);
+		tmcMGbaRomStatsRecord(0x08000000u); /* ROM0, byte 0 */
+		tmcMGbaRomStatsRecord(0x0A000000u); /* ROM1 mirror of byte 0 */
+		tmcMGbaRomStatsRecord(0x08001004u); /* ROM0, page 1, byte 0x1004 */
+		tmcMGbaRomStatsRecord(0x0E000000u); /* SRAM region: not ROM */
 		if (tmcMGbaRomStatsTotalReads() != 3) return 3;
 		size_t first_size = tmcMGbaRomStatsExport(NULL, 0);
 		uint8_t* first = malloc(first_size);
@@ -479,10 +486,23 @@ int main(int argc, char** argv) {
 			free(first);
 			return 4;
 		}
+		const size_t page_offset = 40;
+		const size_t address_offset = page_offset + 4096u * 4u;
+		bool counters_ok = read_le32(first + 36) == 2 &&
+		                   read_le32(first + page_offset) == 2 &&
+		                   read_le32(first + page_offset + 4) == 1 &&
+		                   read_le32(first + address_offset) == 0 &&
+		                   read_le32(first + address_offset + 4) == 2 &&
+		                   read_le32(first + address_offset + 8) == 0x1004u &&
+		                   read_le32(first + address_offset + 12) == 1;
+		if (!counters_ok) {
+			free(first);
+			return 5;
+		}
 		if (!tmcMGbaRomStatsImport(first, first_size) ||
 		    tmcMGbaRomStatsTotalReads() != 3) {
 			free(first);
-			return 5;
+			return 6;
 		}
 		size_t second_size = tmcMGbaRomStatsExport(NULL, 0);
 		uint8_t* second = malloc(second_size);
@@ -491,8 +511,8 @@ int main(int argc, char** argv) {
 		             !memcmp(first, second, first_size);
 		free(first);
 		free(second);
-		if (!equal) return 6;
-		puts("ROM-STATS-SELF-TEST=PASS reads=3 mirror_aliases=1");
+		if (!equal) return 7;
+		puts("ROM-STATS-SELF-TEST=PASS reads=3 pages=2 exact_addresses=2 mirror_aliases=1");
 		return 0;
 	}
 
@@ -562,6 +582,7 @@ int main(int argc, char** argv) {
 	}
 
 	core->reset(core);
+	((struct GBA*)core->board)->idleOptimization = IDLE_LOOP_IGNORE;
 	struct Progress progress;
 	memset(&progress, 0, sizeof(progress));
 	if (options.resume) {
@@ -586,6 +607,11 @@ int main(int argc, char** argv) {
 		tmcMGbaRomStatsReset();
 		progress.next_frame = 0;
 	}
+
+	/* _analyzeForIdleLoop() performs speculative GBALoad* calls over ROM
+	 * code. Disable it for both fresh and restored runs so those lookahead
+	 * reads do not contaminate deterministic executed-read counters. */
+	((struct GBA*)core->board)->idleOptimization = IDLE_LOOP_IGNORE;
 
 	signal(SIGINT, stop_signal);
 	signal(SIGTERM, stop_signal);
