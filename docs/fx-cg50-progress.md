@@ -7,39 +7,27 @@ startup working-set finding and test sequence are in
 with every step that changes what is known.
 
 
-### 2026-12-02: big-endian host harness and current verification
+### 2026-12-02: PR-head verification refresh
 
-The first big-endian workflow failures were caused by an unquoted YAML step
-name containing `script: house`. Quoting the scalar in commit `9162ce1`
-restored workflow parsing and job creation.
+The source/test implementation remains at `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`; PR head `4b722bf09d10b38ca068a50fe609097b20835e1a` refreshes the handoff and progress documentation.
 
-The first real host compile then exposed unresolved
-`Fxcg_BootLogStart()`/`Fxcg_BootLogFlush()` symbols. The endian harness
-intentionally excludes Gint's `fxcg_sys.c`; its host stand-in
-`tests/fxcg50-bigendian/host_sys.c` implemented `Fxcg_BootLog()` but omitted
-the explicit start/flush lifecycle functions. Commit `77c36da` adds no-op
-host lifecycle functions because host logging writes immediately to stderr.
+Verified on the current PR head:
 
-Verified: push workflow
-[46886334678](https://github.com/HelaFaye/tmc/actions/runs/46886334678)
-passed and built both little-endian i686 and big-endian PowerPC executables
-from 655 files. Private-ROM frame comparisons were skipped because
-`ASSETS_TOKEN`/`ASSETS_REPO` are not configured; compile/link is proven,
-runtime frame parity is not.
+- mGBA collector and the synthetic-ROM `GBALoadMultiple()` runtime counter test passed in [run 46887511751](https://github.com/HelaFaye/tmc/actions/runs/46887511751).
+- Little-endian i686 and big-endian PowerPC host compile/link passed in [run 46887511764](https://github.com/HelaFaye/tmc/actions/runs/46887511764), each using 655 source files. Private-ROM frame comparison was skipped because `ASSETS_TOKEN`/`ASSETS_REPO` are not configured; no runtime frame-parity claim is made.
+- The PR-head emulator and hardware build passed in [run 46887511830](https://github.com/HelaFaye/tmc/actions/runs/46887511830). It passed Picori boot, P2 SR readback, all eight D1 pager stages, D1 PCPK/file-I/O, missing-pak fail-closed, host CLOCK replacement regression, and hardware add-in builds.
+- The emulator PCPK report recorded 3,607 filesystem reads / 6,391,180 bytes, 3,092 page fetches, 3,084 evictions and invalidations, 3,091 upcalls, zero register mismatches, and `RESULT=PASS`. The missing-pak case failed initialization as expected. These values describe the emulator's synthetic pak test, not physical-calculator I/O.
+- Current hardware artifact [15607987074](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074) contains `D1-PAGER-PROBE.g3a` and `Picori-D1-LAZY.g3a`. The SHA-256 values in its manifest were independently checked: probe `86a8ac93d785b95ef9890e29b5d35f4fb98b5aaa593aac06c97dd5ea2adb5f1e`; lazy gameplay binary `221f2cfcb4f35685bbf12305146d9feb0bf8abfcabb17478c038e8517c3f5569`.
+- Multi-platform run [46887511876](https://github.com/HelaFaye/tmc/actions/runs/46887511876), attempt 1, passed Android, Linux ARM64, Linux x86_64, Windows x86_64 and Windows ARM64. macOS ARM64 was cancelled by the matrix. macOS x86_64 failed only on a second `xmake build -y tmc_pc` invocation with exit `-11`, after an earlier invocation in the same job had compiled and linked `tmc_pc`. The preceding source-equivalent run [46886345739](https://github.com/HelaFaye/tmc/actions/runs/46886345739) passed that lane. A job-only retry is running as attempt 2; do not change the pinned Xmake v3.0.8 based on this single intermittent failure.
 
-The mGBA collector also passed on the same head in
-[46886345729](https://github.com/HelaFaye/tmc/actions/runs/46886345729),
-including the synthetic-ROM `GBALoadMultiple()` runtime counter test.
-Current-head multi-platform and emulator workflows remain in progress:
-[CI Build 46886345739](https://github.com/HelaFaye/tmc/actions/runs/46886345739)
-and [fx-CG50 emulator 46886345913](https://github.com/HelaFaye/tmc/actions/runs/46886345913).
+Physical lazy-pager gameplay remains untested. Use the current hardware artifact on the fx-CG50, with `D1-PAGER-PROBE.g3a` first and `Picori-D1-LAZY.g3a` second, both against the same `/Picori.pak`. The mGBA TAS campaign also remains blocked on private Japanese ROM/TAS assets and real resume-determinism testing.
 
 ## Status
 
 | Phase | State |
 |---|---|
 | 0. Measure and set up | ROM working set measured (590 validated rooms); SH-4 toolchain and 623/623 source compile verified; code size measured (about 1.0 MB); upper 3,200 KiB DRAM passed RAMCheck v2 on OS 3.20.0202. Device I/O/baud measurements and the D7 RAM-loader spike remain open; corrected PCPK rebuild remains pending |
-| 1. The game on the calculator | **Current focus.** D1 pager implemented (`TMC_FXCG_D1_PAGER=ON`; see `fx-cg50-d1-pager.md`), host-tested, and passing both synthetic and PCPK pager probes in the emulator MMU extension. The aligned descriptor-based pak reader is awaiting physical-calculator stress validation. The D1 hardware build failed because the cglink include path was coupled to BOOTLOG; the current work branch fixes that dependency. Default build stays fail-closed. Big-/little-endian 32-bit host compile and link now pass; runtime frame parity still needs private ROM assets. Room `0x8a:0x02` remains open. |
+| 1. The game on the calculator | **Current focus.** D1 demand paging and per-parity CLOCK replacement are implemented. PR-head synthetic and PCPK pager probes, missing-pak fail-closed test, host cache regression, and hardware add-in build passed in run 46887511830. Current lazy hardware artifact is available; physical calculator gameplay and OS filesystem stability are still untested. Default build stays fail-closed. Big-/little-endian 32-bit host compile/link pass; runtime frame parity still needs private ROM assets. Room `0x8a:0x02` remains open. |
 | 2. Launcher and ESP32 preloading | Link library and preload simulation done (fxLauncher `lib/cglink`); firmware and launcher not started, deliberately deferred until Phase 1 is playable |
 | 3-6 | Not started |
 
