@@ -3,7 +3,7 @@
 **Date:** 2026-12-02  
 **Repository:** `HelaFaye/tmc`  
 **Working branch:** `wip/fxcg-pak-read-stress-isolation`  
-**Branch head at handoff:** `a0f1ee3b56516dff8ba6d749d963532e9fc352ad`  
+**Branch head at handoff:** `ad99cfc5d09c8f24a63c4cfd3485d7cd31bfdce9`  
 **Draft PR:** [#1 — fx-CG50: demand-page ROM data with a CLOCK cache](https://github.com/HelaFaye/tmc/pull/1)
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
@@ -32,12 +32,12 @@ Then exercise several room/area transitions, repeated visits, doors/warps, and a
 ### Branch and PR
 
 - Branch: `wip/fxcg-pak-read-stress-isolation`
-- Head: `a0f1ee3b56516dff8ba6d749d963532e9fc352ad`
+- Head: `ad99cfc5d09c8f24a63c4cfd3485d7cd31bfdce9`
 - Draft PR: [#1](https://github.com/HelaFaye/tmc/pull/1), base `fx-cg50`.
 
 ### Latest known verification at commit `a0f1ee3`
 
-- **mGBA ROM-read tooling CI:** passed, run [46879450712](https://github.com/HelaFaye/tmc/actions/runs/46879450712). Parser/scope tests, checkpoint encryption/tamper tests, continuation-planner tests, pinned mGBA patch/build, and the statistics serialization self-test all passed.
+- **mGBA ROM-read tooling CI:** passed on the preceding revision in runs [46879450712](https://github.com/HelaFaye/tmc/actions/runs/46879450712) and [46879438714](https://github.com/HelaFaye/tmc/actions/runs/46879438714). The current `ad99cfc` run [46880030899](https://github.com/HelaFaye/tmc/actions/runs/46880030899) failed during instrumentation patch application, before configure/build. Parser/scope, checkpoint crypto, and continuation tests all passed. The cause is an extra second `LOAD_CART` replacement: the earlier GBALoad32 hook already targets that shared macro. The next commit removes the redundant replacement and leaves one hook serving both GBALoad32 and GBALoadMultiple.
 - **fx-CG50 emulator smoke test:** running at the time of this handoff, run [46879450674](https://github.com/HelaFaye/tmc/actions/runs/46879450674). Do not count it as a pass until it completes.
 - **Multi-platform CI Build:** running at the time of this handoff, run [46879450889](https://github.com/HelaFaye/tmc/actions/runs/46879450889). The Linux x86_64 build, Linux arm64, Windows x86_64/arm64, macOS x86_64 and Android matrix jobs had started; the macOS arm64 matrix leg was already cancelled. Do not call this run fully green.
 - **Big-endian workflow:** failed before creating any jobs, run [46879435736](https://github.com/HelaFaye/tmc/actions/runs/46879435736). This is a workflow-dispatch/job-creation problem or configuration issue, not a meaningful big-endian code result. Investigate separately.
@@ -180,11 +180,13 @@ clip as full-game coverage.
 - port/port_bios.c::Port_TasReplay_Apply and src/main.c: native PC-port feeder
   for normalized BK2 masks, guarded out of the fx-CG50 build.
 
-The instrumentation patch excludes opcode fetches from the v2 data profile
-and includes the separate LOAD_CART block-transfer path. The self-test checks
-the TMGAST02 magic/version, alias normalization, SRAM exclusion, page/address
-totals and export/import round-tripping. Add a focused GBALoadMultiple runtime
-test if the next change set extends the instrumented memory paths.
+The instrumentation patch excludes opcode fetches from the v2 data profile.
+The existing 32-bit ROM hook is inside the shared LOAD_CART macro, called by
+both GBALoad32 and GBALoadMultiple. This counts scalar 32-bit loads plus every
+word read by ARM block-transfer instructions. DMA uses the scalar load16/
+load32 handlers. A focused runtime test invoking GBALoadMultiple with a known
+ROM range would still strengthen the verification beyond patch application,
+build and counter serialization tests.
 
 ### Automatic interruption and resume
 
@@ -231,9 +233,9 @@ hardware gate.
 
 ### Required next verification
 
-1. Re-run mGBA tooling CI after the LOAD_CART block-transfer hook change and
-   add or run a focused test that verifies GBALoadMultiple increments one
-   count per ROM word. The tooling CI was green immediately before this hook.
+1. Re-run mGBA tooling CI after removing the redundant LOAD_CART replacement.
+   Confirm the one shared hook compiles and passes the stats self-test; add a
+   focused GBALoadMultiple runtime test if practical.
 2. Download and replay the improved 18,653-frame opening fixture; retain the
    19,043-frame predecessor as a comparison. The private Japanese ROM is
    needed even for this smoke fixture.

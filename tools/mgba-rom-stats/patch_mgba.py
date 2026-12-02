@@ -235,6 +235,9 @@ def main() -> int:
         'mLOG_DEFINE_CATEGORY(GBA_MEM, "GBA Memory", "gba.memory");\n',
         'mLOG_DEFINE_CATEGORY(GBA_MEM, "GBA Memory", "gba.memory");\n' + MEMORY_IMPL + "\n",
     )
+    # LOAD_CART is shared by GBALoad32 and GBALoadMultiple's LDM_LOOP.
+    # This hook counts scalar 32-bit loads and every word in ARM block
+    # transfers; a second replacement of LOAD_CART would be redundant.
     replace_once(
         memory,
         "if ((address & (GBA_SIZE_ROM0 - 4)) < memory->romSize) { \\\n"
@@ -267,19 +270,6 @@ def main() -> int:
         "\t\t\tTMC_RECORD_ROM(address);\n"
         "\t\t\tvalue = ((uint8_t*) memory->rom)[address & (GBA_SIZE_ROM0 - 1)];",
     )
-    replace_once(
-        memory,
-        "#define LOAD_CART \\\n"
-        "\twait += waitstatesRegion[address >> BASE_OFFSET]; \\\n"
-        "\tif ((address & (GBA_SIZE_ROM0 - 4)) < memory->romSize) { \\\n"
-        "\t\tLOAD_32(value, address & (GBA_SIZE_ROM0 - 4), memory->rom); \\\n",
-        "#define LOAD_CART \\\n"
-        "\twait += waitstatesRegion[address >> BASE_OFFSET]; \\\n"
-        "\tif ((address & (GBA_SIZE_ROM0 - 4)) < memory->romSize) { \\\n"
-        "\t\tTMC_RECORD_ROM(address & ~3u); \\\n"
-        "\t\tLOAD_32(value, address & (GBA_SIZE_ROM0 - 4), memory->rom); \\\n",
-    )
-
     cmake = source / "CMakeLists.txt"
     cmake_prefix = chr(36) + "{"
     block = f"""
