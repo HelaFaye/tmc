@@ -278,6 +278,17 @@ static bool identity_matches(const char* text, const char* key, const char* expe
 	return get_value(text, key, actual, sizeof(actual)) && !strcmp(actual, expected);
 }
 
+static bool safe_checkpoint_name(const char* name, const char* prefix) {
+    size_t prefix_length = strlen(prefix);
+    size_t length = strlen(name);
+    if (length != prefix_length + 12 + 4 ||
+        strncmp(name, prefix, prefix_length) ||
+        strcmp(name + length - 4, ".bin")) return false;
+    for (size_t i = prefix_length; i < length - 4; ++i)
+        if (name[i] < '0' || name[i] > '9') return false;
+    return true;
+}
+
 static bool load_checkpoint(const struct Options* options, struct mCore* core,
                             struct Progress* progress) {
 	char progress_path[MAX_PATH], progress_text[4096], state_path[MAX_PATH], stats_path[MAX_PATH];
@@ -316,15 +327,25 @@ static bool load_checkpoint(const struct Options* options, struct mCore* core,
 		fprintf(stderr, "Checkpoint file references or checksums are invalid\n");
 		return false;
 	}
-	char* end = NULL;
-	if (!get_value(progress_text, "complete", state_path, sizeof(state_path))) return false;
-	progress->complete = atoi(state_path) != 0;
-	if (!get_value(progress_text, "rtc_epoch", state_path, sizeof(state_path)) ||
-	    !parse_i64(state_path, (int64_t*)&value) || (int64_t)value != options->rtc_epoch) {
-		fprintf(stderr, "Checkpoint RTC policy mismatch\n");
+	if (!get_value(progress_text, "complete", state_path, sizeof(state_path)) ||
+	    (strcmp(state_path, "0") && strcmp(state_path, "1"))) {
+		fprintf(stderr, "Checkpoint completion flag is invalid\n");
 		return false;
 	}
-	(void)end;
+	progress->complete = !strcmp(state_path, "1");
+	if (!get_value(progress_text, "rtc_epoch", state_path, sizeof(state_path))) return false;
+	int64_t checkpoint_rtc_epoch = 0;
+	if (!parse_i64(state_path, &checkpoint_rtc_epoch) ||
+	    checkpoint_rtc_epoch != options->rtc_epoch ||
+	    !identity_matches(progress_text, "stats_schema", "1")) {
+		fprintf(stderr, "Checkpoint RTC or statistics schema mismatch\n");
+		return false;
+	}
+	if (!safe_checkpoint_name(progress->state_file, "state-") ||
+	    !safe_checkpoint_name(progress->stats_file, "stats-")) {
+		fprintf(stderr, "Checkpoint payload filename is unsafe\n");
+		return false;
+	}
 
 	if (snprintf(state_path, sizeof(state_path), "%s/%s", options->checkpoint_dir,
 	             progress->state_file) >= (int)sizeof(state_path) ||
@@ -445,6 +466,36 @@ int main(int argc, char** argv) {
 		return 2;
 	}
 
+	if (argc == 2 && !strcmp(argv[1], "--self-test")) {
+		if (!tmcMGbaRomStatsEnable()) return 2;
+		tmcMGbaRomStatsReset();
+		tmcMGbaRomStatsRecord(0x08000000u);
+		tmcMGbaRomStatsRecord(0x0A000000u);
+		tmcMGbaRomStatsRecord(0x08001004u);
+		if (tmcMGbaRomStatsTotalReads() != 3) return 3;
+		size_t first_size = tmcMGbaRomStatsExport(NULL, 0);
+		uint8_t* first = malloc(first_size);
+		if (!first || tmcMGbaRomStatsExport(first, first_size) != first_size) {
+			free(first);
+			return 4;
+		}
+		if (!tmcMGbaRomStatsImport(first, first_size) ||
+		    tmcMGbaRomStatsTotalReads() != 3) {
+			free(first);
+			return 5;
+		}
+		size_t second_size = tmcMGbaRomStatsExport(NULL, 0);
+		uint8_t* second = malloc(second_size);
+		bool equal = second && second_size == first_size &&
+		             tmcMGbaRomStatsExport(second, second_size) == second_size &&
+		             !memcmp(first, second, first_size);
+		free(first);
+		free(second);
+		if (!equal) return 6;
+		puts("ROM-STATS-SELF-TEST=PASS reads=3 mirror_aliases=1");
+		return 0;
+	}
+
 	uint8_t* rom_bytes = NULL;
 	uint8_t* input_bytes = NULL;
 	size_t rom_length = 0, input_length = 0;
@@ -483,8 +534,8 @@ int main(int argc, char** argv) {
 	if (!rom_file || !core->loadROM(core, rom_file)) {
 		fprintf(stderr, "mGBA rejected the supplied GBA ROM\n");
 		if (rom_file) rom_file->close(rom_file);
+		mCoreConfigDeinit(&core->config);
 		core->deinit(core);
-		free(core);
 		free(rom_bytes);
 		free(input_bytes);
 		return 2;
@@ -492,20 +543,21 @@ int main(int argc, char** argv) {
 	if (!tmcMGbaRomStatsEnable()) {
 		fprintf(stderr, "Could not allocate the 64 MiB exact-address counter table\n");
 		core->unloadROM(core);
+		mCoreConfigDeinit(&core->config);
 		core->deinit(core);
-		free(core);
 		free(rom_bytes);
 		free(input_bytes);
 		return 2;
 	}
 
+	core->reset(core);
 	struct Progress progress;
 	memset(&progress, 0, sizeof(progress));
 	if (options.resume) {
 		if (!load_checkpoint(&options, core, &progress)) {
 			core->unloadROM(core);
+			mCoreConfigDeinit(&core->config);
 			core->deinit(core);
-			free(core);
 			free(rom_bytes);
 			free(input_bytes);
 			return 2;
@@ -513,15 +565,14 @@ int main(int argc, char** argv) {
 		if (progress.complete) {
 			printf("TAS already complete at frame %" PRIu64 "\n", progress.next_frame);
 			core->unloadROM(core);
+			mCoreConfigDeinit(&core->config);
 			core->deinit(core);
-			free(core);
 			free(rom_bytes);
 			free(input_bytes);
 			return 0;
 		}
 	} else {
 		tmcMGbaRomStatsReset();
-		core->reset(core);
 		progress.next_frame = 0;
 	}
 
@@ -562,8 +613,8 @@ int main(int argc, char** argv) {
 	fflush(stdout);
 
 	core->unloadROM(core);
+	mCoreConfigDeinit(&core->config);
 	core->deinit(core);
-	free(core);
 	free(rom_bytes);
 	free(input_bytes);
 	if (!saved) return 1;

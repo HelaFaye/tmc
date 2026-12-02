@@ -80,7 +80,7 @@ void tmcMGbaRomStatsReset(void) {
 
 void tmcMGbaRomStatsRecord(uint32_t gbaAddress) {
 	if (!sTmcRomAddressReads || gbaAddress < 0x08000000u ||
-	    gbaAddress >= 0x0F000000u) {
+	    gbaAddress >= 0x0E000000u) {
 		return;
 	}
 	/* The GBA exposes 32 MiB cartridge windows. Minish Cap's ROM is 16 MiB;
@@ -158,7 +158,7 @@ bool tmcMGbaRomStatsImport(const uint8_t* source, size_t length) {
 	}
 	uint32_t entries = _tmcRomGet32(source + 36);
 	size_t expected = headerSize + pagesSize + (size_t)entries * 8;
-	if (expected != length) {
+	if (entries > TMC_MGBA_ROM_STATS_ROM_BYTES || expected != length) {
 		return false;
 	}
 
