@@ -281,11 +281,16 @@ static bool identity_matches(const char* text, const char* key, const char* expe
 static bool safe_checkpoint_name(const char* name, const char* prefix) {
     size_t prefix_length = strlen(prefix);
     size_t length = strlen(name);
-    if (length != prefix_length + 12 + 4 ||
+    if (length != prefix_length + 12 + 1 + 16 + 4 ||
         strncmp(name, prefix, prefix_length) ||
+        name[prefix_length + 12] != '-' ||
         strcmp(name + length - 4, ".bin")) return false;
-    for (size_t i = prefix_length; i < length - 4; ++i)
+    for (size_t i = prefix_length; i < prefix_length + 12; ++i)
         if (name[i] < '0' || name[i] > '9') return false;
+    for (size_t i = prefix_length + 13; i < length - 4; ++i) {
+        char c = name[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
     return true;
 }
 
@@ -312,6 +317,10 @@ static bool load_checkpoint(const struct Options* options, struct mCore* core,
 	    !get_u64_value(progress_text, "total_input_frames", &progress->total_frames) ||
 	    !get_u64_value(progress_text, "core_frame_counter", &value)) {
 		fprintf(stderr, "Checkpoint frame metadata is invalid\n");
+		return false;
+	}
+	if (value > UINT32_MAX) {
+		fprintf(stderr, "Checkpoint core frame counter exceeds 32 bits\n");
 		return false;
 	}
 	progress->core_frame_counter = (uint32_t)value;
@@ -408,9 +417,13 @@ static bool save_checkpoint(const struct Options* options, struct mCore* core,
 		return false;
 	}
 
+	progress.state_fnv64 = fnv1a64(state, state_size);
+	progress.stats_fnv64 = fnv1a64(stats, stats_size);
 	char state_name[128], stats_name[128], state_path[MAX_PATH], stats_path[MAX_PATH];
-	snprintf(state_name, sizeof(state_name), "state-%012" PRIu64 ".bin", next_frame);
-	snprintf(stats_name, sizeof(stats_name), "stats-%012" PRIu64 ".bin", next_frame);
+	snprintf(state_name, sizeof(state_name), "state-%012" PRIu64 "-%016" PRIx64 ".bin",
+	         next_frame, progress.state_fnv64);
+	snprintf(stats_name, sizeof(stats_name), "stats-%012" PRIu64 "-%016" PRIx64 ".bin",
+	         next_frame, progress.stats_fnv64);
 	if (snprintf(state_path, sizeof(state_path), "%s/%s", options->checkpoint_dir,
 	             state_name) >= (int)sizeof(state_path) ||
 	    snprintf(stats_path, sizeof(stats_path), "%s/%s", options->checkpoint_dir,
@@ -419,8 +432,6 @@ static bool save_checkpoint(const struct Options* options, struct mCore* core,
 		free(stats);
 		return false;
 	}
-	progress.state_fnv64 = fnv1a64(state, state_size);
-	progress.stats_fnv64 = fnv1a64(stats, stats_size);
 	snprintf(progress.state_file, sizeof(progress.state_file), "%s", state_name);
 	snprintf(progress.stats_file, sizeof(progress.stats_file), "%s", stats_name);
 

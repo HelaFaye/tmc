@@ -154,6 +154,8 @@ def parse_movie(
         raise MovieError("TAS manifest region must be 'JP'")
     if manifest.get("starting_state") != "power_on":
         raise MovieError("TAS must begin from power_on; savestate-anchored movies are not accepted")
+    if manifest.get("bios_mode") != "skip":
+        raise MovieError("This runner currently requires a TAS verified with BIOS mode 'skip'")
     if not manifest.get("author") or not manifest.get("source_url"):
         raise MovieError("TAS manifest must identify author and source_url")
 

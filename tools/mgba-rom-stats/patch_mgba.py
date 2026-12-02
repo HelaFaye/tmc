@@ -245,7 +245,7 @@ def main() -> int:
     )
     replace_once(
         memory,
-        "if ((address & (GBA_SIZE_ROM0 - 2)) < memory->romSize) {\n"
+        "\t\tif ((address & (GBA_SIZE_ROM0 - 2)) < memory->romSize) {\n"
         "\t\t\tLOAD_16(value, address & (GBA_SIZE_ROM0 - 2), memory->rom);",
         "if ((address & (GBA_SIZE_ROM0 - 2)) < memory->romSize) {\n"
         "\t\t\tTMC_RECORD_ROM(address & ~1u);\n"
@@ -318,7 +318,9 @@ if(TMC_BUILD_ROM_STATS)
 endif()
 
 """
-    replace_once(cmake, "if(BUILD_HEADLESS)\n", block + "if(BUILD_HEADLESS)\n")
+    replace_once(cmake,
+        "if(BUILD_HEADLESS)\n\tadd_executable(${BINARY_NAME}-headless ",
+        block + "if(BUILD_HEADLESS)\n\tadd_executable(${BINARY_NAME}-headless ")
     print("Patched pinned mGBA source %s for TMC ROM-read counters" % actual)
     print("TMC runner source: %s" % (tmc / "tools/mgba-rom-stats"))
     return 0

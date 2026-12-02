@@ -50,6 +50,7 @@ class TestBk2Parser(unittest.TestCase):
             "verification_status": "verified",
             "region": "JP",
             "starting_state": "power_on",
+            "bios_mode": "skip",
             "rom_sha1": self.rom_sha1,
             "movie_sha256": hashlib.sha256(self.movie.read_bytes()).hexdigest(),
             "author": "TAS verification fixture",
