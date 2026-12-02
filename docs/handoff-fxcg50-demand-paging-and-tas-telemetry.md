@@ -3,7 +3,7 @@
 **Date:** 2026-12-02  
 **Repository:** `HelaFaye/tmc`  
 **Working branch:** `wip/fxcg-pak-read-stress-isolation`  
-**Implementation head verified:** `77c36da8658b94ae6398a9ebd1fd0dd80db66d72` (this handoff refresh changes documentation only)  
+**PR head verified:** `4b722bf09d10b38ca068a50fe609097b20835e1a` (implementation/test changes remain at `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`; `4b722bf` refreshes documentation only)  
 **Draft PR:** [#1 — fx-CG50: demand-page ROM data with a CLOCK cache](https://github.com/HelaFaye/tmc/pull/1)
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
@@ -35,20 +35,16 @@ Then exercise several room/area transitions, repeated visits, doors/warps, and a
 - Implementation head: `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`
 - Draft PR: [#1](https://github.com/HelaFaye/tmc/pull/1), base `fx-cg50`.
 
-### Latest verification at implementation head `77c36da`
+### Latest verification at PR head `4b722bf`
 
-- **mGBA ROM-read statistics tooling:** passed on this head in [run 46886345729](https://github.com/HelaFaye/tmc/actions/runs/46886345729). The collector built and the parser/qualification tests, encrypted-checkpoint round trip and tamper rejection, continuation-planner tests, instrumentation patch application, and ROM statistics self-test passed. The runtime self-test output was `ROM-STATS-SELF-TEST=PASS reads=3 pages=2 exact_addresses=2 mirror_aliases=1`.
-- **Focused `GBALoadMultiple()` runtime coverage:** the self-test initializes a synthetic 32 MiB mapping, calls the actual block-transfer handler for three registers, verifies each loaded word, and verifies exactly one read count at each address (`0x100`, `0x104`, `0x108`). This test is included in the passing run above.
-- **Big-endian host compile/link:** [push run 46886334678](https://github.com/HelaFaye/tmc/actions/runs/46886334678) passed. Both the little-endian i686 and big-endian PowerPC host programs linked successfully, each from 655 source files. Private-ROM frame comparisons were skipped because `ASSETS_TOKEN`/`ASSETS_REPO` are not configured; this is compile/link coverage, not runtime frame-parity evidence. The PR-triggered duplicate [run 46886345856](https://github.com/HelaFaye/tmc/actions/runs/46886345856) was still installing cross-compilers at the last inspection.
-- **Big-endian workflow fixes:** the step name containing `script: house` was quoted in commit `9162ce1` to fix YAML parsing. The resulting link exposed missing host definitions for `Fxcg_BootLogStart` and `Fxcg_BootLogFlush`; the host harness intentionally excludes Gint's `fxcg_sys.c`, so no-op host lifecycle functions were added in `tests/fxcg50-bigendian/host_sys.c` in commit `77c36da`. The host `Fxcg_BootLog()` continues to write each record to stderr.
-- **fx-CG50 emulator and hardware build:** [run 46882469560](https://github.com/HelaFaye/tmc/actions/runs/46882469560) passed on retry attempt 2. It completed Picori boot, P2 SR flag readback, the D1 eight-stage pager probe, D1 PCPK/file-I/O probe, no-pak fail-closed test, host CLOCK cache regression, and hardware add-in builds. A fresh run on the current head, [46886345913](https://github.com/HelaFaye/tmc/actions/runs/46886345913), was in progress at the hardware add-in build stage at the last inspection.
-- **Hardware add-in artifact:** [download `fxcg50-d1-pager-hardware`](https://github.com/HelaFaye/tmc/actions/runs/46882469560/artifacts/15605305190). It contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. SHA-256: probe `db3e5309d2add90a12f9e627fd83c1866384cc2637fee41f39ad9bdd80f6e186`; lazy gameplay add-in `e9869c5c46b814850275728263521dc6218bb1dade1fa084918da40ca3909839`.
-- **Multi-platform CI Build:** current-head [run 46886345739](https://github.com/HelaFaye/tmc/actions/runs/46886345739) was in progress at the last inspection. Memory-layout validation and matrix setup passed; Android, Linux ARM64, and macOS x86_64 passed; Linux x86_64 had completed the single-region guard and main build and was at the final ABI check; Windows x86_64 was building; Windows ARM64 was installing its toolchain; macOS ARM64 was cancelled by the matrix. The previous implementation-equivalent run [46885142883](https://github.com/HelaFaye/tmc/actions/runs/46885142883) also completed its non-cancelled platform legs successfully, including Linux x86_64 and Windows ARM64, before the parent run was superseded. The earlier Linux x86_64 Xmake SIGSEGV did not reproduce on the retries.
-  
-The native TAS feeder writes the active-low GBA KEYINPUT register immediately before `ReadKeyInput()`, bypassing the deferred SDL edge cache. No native TAS replay has been run. No private Japanese ROM or TAS movie was executed in this session, and no physical-calculator validation of the lazy gameplay build has been performed. The emulator results do not substitute for physical hardware validation.
-The native TAS feeder writes the active-low GBA KEYINPUT register immediately before `ReadKeyInput()`, bypassing the deferred SDL edge cache. No native TAS replay has been run. No private Japanese ROM or TAS movie was executed in this session, and no physical-calculator validation of the lazy gameplay build has been performed. The emulator results do not substitute for physical hardware validation.
-
-Automatic TAS continuation still requires both `mgba-jp-100tas-stats.yml` and `mgba-jp-100tas-continuation.yml` to be installed on the repository's default `master` branch. The workflows are present on this feature branch, but the `workflow_run` supervisor will not automatically continue real runs until it is installed on the default branch.
+- **mGBA ROM-read statistics:** passed on the current PR head in [run 46887511751](https://github.com/HelaFaye/tmc/actions/runs/46887511751). Instrumentation patch application, pinned mGBA build, BK2 parser/qualification tests, encrypted-checkpoint round trip and tamper rejection, continuation-planner tests, and the synthetic-ROM `GBALoadMultiple()` runtime counter test all passed. Runtime self-test: `ROM-STATS-SELF-TEST=PASS reads=3 pages=2 exact_addresses=2 mirror_aliases=1`.
+- **Big-endian host compile/link:** passed on the current PR head in [run 46887511764](https://github.com/HelaFaye/tmc/actions/runs/46887511764). Little-endian i686 and big-endian PowerPC host programs both built and linked from 655 source files. Private-ROM frame comparison remained skipped because `ASSETS_TOKEN`/`ASSETS_REPO` are not configured; this is compile/link evidence, not runtime frame parity.
+- **fx-CG50 emulator and hardware build:** passed on the current PR head in [run 46887511830](https://github.com/HelaFaye/tmc/actions/runs/46887511830). It completed normal Picori boot, P2 SR readback, all eight D1 pager stages, the D1 PCPK/file-I/O probe, the missing-pak fail-closed check, host CLOCK replacement regression, and both hardware add-in builds.
+- **Latest hardware artifact:** [download `fxcg50-d1-pager-hardware`](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074). It contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. Independently checked SHA-256: probe `86a8ac93d785b95ef9890e29b5d35f4fb98b5aaa593aac06c97dd5ea2adb5f1e`; lazy gameplay add-in `221f2cfcb4f35685bbf12305146d9feb0bf8abfcabb17478c038e8517c3f5569`.
+- **Current PR-head emulator PCPK result:** the synthetic pak run passed all eight stages, with `fs_reads=3607`, `fs_bytes=6391180`, `fetches=3092`, `evictions=3084`, `invalidations=3084`, `upcalls=3091`, and `REGS_MISMATCH_MASK=0000`. The no-pak run failed initialization as expected. This is emulator-path coverage only; the physical OS filesystem is not validated by it.
+- **Multi-platform CI:** [run 46887511876](https://github.com/HelaFaye/tmc/actions/runs/46887511876), attempt 1, passed Android, Linux ARM64, Linux x86_64, Windows x86_64 and Windows ARM64. macOS ARM64 is cancelled by the matrix strategy. macOS x86_64 alone failed with exit `-11` during a second `xmake build -y tmc_pc` invocation, even though the immediately preceding build invocation compiled and linked `tmc_pc` successfully. The same lane passed on the preceding source-equivalent run [46886345739](https://github.com/HelaFaye/tmc/actions/runs/46886345739). A job-only retry is now running as attempt 2; Xmake remains pinned at v3.0.8 pending the retry result.
+- **Physical fx-CG50 validation** of the lazy build remains outstanding. Run the latest `D1-PAGER-PROBE.g3a` first, then `Picori-D1-LAZY.g3a` with the same `/Picori.pak`; confirm the baseline is deferred, startup reaches `Port_LoadRom done`, and verify room transitions, warps, repeated visits and longer sessions.
+- **TAS campaign:** the two public TASVideos inputs are opening clips, not full 100% runs. A verified Japanese 100% BK2 and private manifest/ROM are still needed. Split-run state/counter equality, real interrupted Actions recovery, and native-port replay comparison remain unproven. The two TAS workflows are on this branch but absent from default branch `master`, so automatic cross-run continuation is not yet active.
 
 ## 3. What is implemented at this head
 
@@ -254,40 +250,15 @@ hardware gate.
 
 ### Required next verification
 
-1. **Finish current-head CI:** inspect the remaining Windows x86_64 and
-   Windows ARM64 jobs in [run 46886345739](https://github.com/HelaFaye/tmc/actions/runs/46886345739).
-   Linux x86_64 has already passed its guard and main build; macOS ARM64 is
-   cancelled by the matrix strategy.
-2. **Finish current-head emulator build:** inspect [run 46886345913](https://github.com/HelaFaye/tmc/actions/runs/46886345913)
-   for the D1 pak probe, host CLOCK regression, and hardware artifact upload.
-   The previous hardware artifact is already available at
-   [artifact 15605305190](https://github.com/HelaFaye/tmc/actions/runs/46882469560/artifacts/15605305190).
-3. **Physical fx-CG50 test:** install `D1-PAGER-PROBE.g3a` first, then
-   `Picori-D1-LAZY.g3a`, using the same `/Picori.pak`. Confirm the log reports
-   `baseline deferred`, reaches `Port_LoadRom done`, and sustains room
-   transitions, warps, repeated visits and longer gameplay sessions. Capture
-   `/PICORI.LOG`, resets and visible stalls.
-4. **Big-endian runtime parity:** the big- and little-endian host programs now
-   compile and link. Obtain the approved private asset credentials/ROM in CI
-   to run title, intro and gameplay frame comparisons under QEMU; do not
-   interpret the current no-ROM skip as a runtime parity pass.
-5. Download and replay the improved 18,653-frame opening fixture; retain the
-   19,043-frame predecessor as a comparison. The private Japanese ROM is
-   needed even for this smoke fixture.
-6. Compare an uninterrupted N-frame run with K frames + checkpoint/restore +
-   N-K frames. Final savestate, cursor, page counters, exact-address counts
-   and total reads must match.
-7. Test a real interrupted workflow on a fresh runner and verify checkpoint
-   restoration, including parent-checkpoint fallback. Both TAS workflows are
-   on this branch but absent from default branch `master`; automatic
-   successor dispatch is therefore not active yet.
-8. Obtain a genuinely verified Japanese 100% BK2 and private manifest for
-   whole-game coverage and full-run access statistics.
-9. Run the native PC port with TMC_TAS_INPUT_FILE and TMC_ROM_TOUCH_LOG;
-   compare gameplay milestones and first-touch coverage against mGBA.
-10. Use accepted measurements to evaluate read-ahead, cache retention,
-    room clustering and PCPK page order. Do not alter storage layout until
-    candidates round-trip and benchmark correctly.
+1. **Finish macOS x86_64 retry:** attempt 2 of [run 46887511876](https://github.com/HelaFaye/tmc/actions/runs/46887511876) is rebuilding the only failed matrix lane. Keep Xmake v3.0.8 pinned unless the retry provides reproducible evidence of a toolchain regression.
+2. **Physical fx-CG50 test (highest priority):** download the current [hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074), install `D1-PAGER-PROBE.g3a` first, then `Picori-D1-LAZY.g3a`, using the same `/Picori.pak`. Confirm the log reports `baseline deferred`, reaches `Port_LoadRom done`, and sustains room transitions, warps, repeated visits and longer gameplay sessions. Capture `/PICORI.LOG`, resets and visible stalls.
+3. **Big-endian runtime parity:** compile/link now passes on the PR head. Obtain approved private asset credentials/ROM in CI to run title, intro and gameplay frame comparisons under QEMU; do not interpret the current no-ROM skip as runtime parity.
+4. **TAS fixture execution:** download and replay the improved 18,653-frame opening fixture; retain the 19,043-frame predecessor as a comparison. The private Japanese ROM is required even for this smoke fixture.
+5. **Checkpoint determinism:** compare an uninterrupted N-frame run with K frames + checkpoint/restore + N-K frames. Final savestate, cursor, page counters, exact-address counts and total reads must match.
+6. **Real interrupted-workflow continuation:** test on a fresh runner, including parent-checkpoint fallback. Both TAS workflow files are still absent from default branch `master`; automatic successor dispatch is not active until they are installed there.
+7. **Full-game coverage:** obtain a genuinely verified Japanese 100% BK2 and matching private manifest.
+8. **Native-port replay comparison:** run the native PC port with `TMC_TAS_INPUT_FILE` and `TMC_ROM_TOUCH_LOG`; compare gameplay milestones and first-touch coverage against mGBA.
+9. **Measured layout optimization:** use accepted measurements to evaluate read-ahead, cache retention, room clustering and PCPK page order. Do not alter storage layout until candidates round-trip and benchmark correctly.
 
 ## 8. Do not regress these constraints
 
@@ -306,12 +277,12 @@ hardware gate.
 
 - [Working branch](https://github.com/HelaFaye/tmc/tree/wip/fxcg-pak-read-stress-isolation)
 - [Draft PR #1](https://github.com/HelaFaye/tmc/pull/1)
-- [Latest successful emulator/hardware build](https://github.com/HelaFaye/tmc/actions/runs/46882469560)
-- [D1 pager hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46882469560/artifacts/15605305190)
-- [Current mGBA telemetry CI](https://github.com/HelaFaye/tmc/actions/runs/46886345729)
-- [Current big-endian compile/link CI](https://github.com/HelaFaye/tmc/actions/runs/46886334678)
-- [Current multi-platform CI](https://github.com/HelaFaye/tmc/actions/runs/46886345739)
-- [Current-head emulator/hardware CI](https://github.com/HelaFaye/tmc/actions/runs/46886345913)
+- [Latest successful emulator/hardware build](https://github.com/HelaFaye/tmc/actions/runs/46887511830)
+- [D1 pager hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074)
+- [Current mGBA telemetry CI](https://github.com/HelaFaye/tmc/actions/runs/46887511751)
+- [Current big-endian compile/link CI](https://github.com/HelaFaye/tmc/actions/runs/46887511764)
+- [Current multi-platform CI](https://github.com/HelaFaye/tmc/actions/runs/46887511876)
+- [Current-head emulator/hardware CI](https://github.com/HelaFaye/tmc/actions/runs/46887511830)
 - [D1 pager implementation](https://github.com/HelaFaye/tmc/blob/wip/fxcg-pak-read-stress-isolation/port/fxcg/fxcg_rom.c)
 - [TLB miss/upcall assembly](https://github.com/HelaFaye/tmc/blob/wip/fxcg-pak-read-stress-isolation/port/fxcg/fxcg_tlbh.S)
 - [ROM-touch first-touch instrumentation](https://github.com/HelaFaye/tmc/blob/wip/fxcg-pak-read-stress-isolation/port/port_rom_touch.c)
