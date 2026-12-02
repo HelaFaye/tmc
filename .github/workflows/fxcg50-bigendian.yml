@@ -12,6 +12,16 @@ on:
       - "tests/fxcg50-bigendian/**"
       - "external/fxLauncher"
       - ".github/workflows/fxcg50-bigendian.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "include/**"
+      - "port/port_*.c"
+      - "port/ppu/**"
+      - "port/fxcg/**"
+      - "tests/fxcg50-bigendian/**"
+      - "external/fxLauncher"
+      - ".github/workflows/fxcg50-bigendian.yml"
   workflow_dispatch:
 
 jobs:
