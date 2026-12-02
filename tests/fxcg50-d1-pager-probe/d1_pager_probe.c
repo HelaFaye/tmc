@@ -9,7 +9,7 @@
  *
  * Built with D1_PAK_TEST (D1-PAK-PROBE), the pages come instead from a real
  * PCPK pak, /D1TEST.pak, written by make_test_pak.py with the same word
- * pattern: the stages then also cover stdio/BFile reads, the pak index,
+ * pattern: the stages then also cover aligned unbuffered pak reads, the index,
  * baseline pinning and DEFLATE decoding of the pager's real page source. */
 #include "fxcg_rom.h"
 

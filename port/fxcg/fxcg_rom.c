@@ -21,6 +21,7 @@
  * D1-PAGER-PROBE hardware test. */
 #include "fxcg_rom.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -69,17 +70,17 @@ static char sErrorBuf[64];
 
 /* ---- page source: Picori.pak (PCPK v1, scripts/fxcg/build_page_pak.py) ---- */
 static int sPak = -1;
+static uint32_t sPakSize;
 static uint32_t sRomSize = ROM_PAGES * PAGE_SIZE;
+static uint32_t sPageCount;
 static uint32_t sDataStart;
 static uint16_t sSlot[ROM_PAGES]; /* ROM page -> pak slot, or NO_PAGE */
 static uint32_t* sOffset;
 static uint16_t* sStored;
 static uint16_t* sBaseline;
 static uint32_t sBaselineCount;
-/* Every fread from the pak lands here first, never in a frame. The game's
- * BSS (and so this file's statics) is in upper DRAM; on hardware Picori
- * reset while reading pages straight into it, while reads into add-in RAM
- * (both probes) worked. Allocated from gint's heap, which is in add-in RAM. */
+/* Every packed page lands here before inflate, never directly in a cache
+ * frame. Allocated from gint's heap, which is in add-in RAM. */
 static uint8_t* sPacked;
 
 static uint32_t Le32(const uint8_t* p) {
@@ -103,16 +104,35 @@ static bool Fail(const char* message) {
 static uint8_t* sScratch; /* PAGE_SIZE + 8 bytes, gint heap */
 
 static bool PakRead(uint32_t pos, void* dst, uint32_t len) {
+    if (pos > sPakSize || len > sPakSize - pos || !sScratch)
+        return false;
+
     uint8_t* out = (uint8_t*)dst;
     while (len) {
         uint32_t aligned = pos & ~3u, skip = pos - aligned;
         uint32_t chunk = len < PAGE_SIZE ? len : PAGE_SIZE;
-        uint32_t total = (skip + chunk + 3u) & ~3u;
-        if (lseek(sPak, (off_t)aligned, SEEK_SET) != (off_t)aligned)
+        uint32_t needed = skip + chunk;
+        uint32_t total = (needed + 3u) & ~3u;
+        off_t at;
+        ssize_t got;
+
+        /* Retry an interrupted seek/read at the same aligned offset. Never
+         * continue a short read from an unaligned file position. */
+        do {
+            at = lseek(sPak, (off_t)aligned, SEEK_SET);
+        } while (at < 0 && errno == EINTR);
+        if (at != (off_t)aligned)
             return false;
-        ssize_t got = read(sPak, sScratch, total);
-        if (got < (ssize_t)(skip + chunk)) /* the last word may run past EOF */
+
+        do {
+            got = read(sPak, sScratch, total);
+        } while (got < 0 && errno == EINTR);
+        /* EOF may shorten the final padded word, but all requested payload
+         * bytes must have arrived. The syscall request itself remains a
+         * 4-byte multiple from a 4-byte-aligned offset. */
+        if (got < (ssize_t)needed)
             return false;
+
         memcpy(out, sScratch + skip, chunk);
         out += chunk;
         pos += chunk;
@@ -130,13 +150,23 @@ bool Fxcg_RomOpenPak(const char* path) {
     sPak = open(path, O_RDONLY);
     if (sPak < 0)
         return Fail("Picori.pak not found in storage memory.");
+    off_t fileSize = lseek(sPak, 0, SEEK_END);
+    if (fileSize < 0 || (uint64_t)fileSize > UINT32_MAX)
+        return Fail("Cannot determine Picori.pak size.");
+    sPakSize = (uint32_t)fileSize;
     if (!PakRead(0, h, sizeof(h)) || memcmp(h, "PCPK", 4) != 0 || Le16(h + 4) != 1 ||
         h[6] != 1 || h[7] != PAGE_SHIFT)
         return Fail("Picori.pak is not a PCPK v1 page pak.");
     sRomSize = Le32(h + 8);
     uint32_t pages = Le32(h + 12), rooms = Le32(h + 16), baseline = Le32(h + 20), manifests = Le32(h + 24);
-    if (sRomSize > ROM_PAGES * PAGE_SIZE || pages > ROM_PAGES || baseline > pages)
-        return Fail("Picori.pak is larger than a 16 MB ROM.");
+    if (sRomSize > ROM_PAGES * PAGE_SIZE || pages == 0 || pages > ROM_PAGES || baseline > pages)
+        return Fail("Picori.pak has invalid ROM/page counts.");
+    uint64_t dataStart = 28ull + (uint64_t)pages * 8u + (uint64_t)baseline * 2u +
+                         (uint64_t)rooms * 8u + (uint64_t)manifests * 2u;
+    if (dataStart > sPakSize)
+        return Fail("Picori.pak metadata is truncated.");
+    sDataStart = (uint32_t)dataStart;
+    sPageCount = pages;
     if (!sPacked)
         sPacked = malloc(PAGE_SIZE);
     sOffset = malloc(pages * sizeof(uint32_t));
@@ -150,11 +180,14 @@ bool Fxcg_RomOpenPak(const char* path) {
         if (!PakRead(28 + i * 8, e, 8))
             return Fail("Picori.pak is truncated.");
         uint16_t romPage = Le16(e);
-        if (romPage >= ROM_PAGES || Le16(e + 2) > PAGE_SIZE)
+        uint16_t stored = Le16(e + 2);
+        uint32_t offset = Le32(e + 4);
+        if (romPage >= ROM_PAGES || stored == 0 || stored > PAGE_SIZE ||
+            offset > sPakSize - sDataStart || stored > sPakSize - sDataStart - offset)
             return Fail("Picori.pak has a bad page entry.");
         sSlot[romPage] = (uint16_t)i;
-        sStored[i] = Le16(e + 2);
-        sOffset[i] = Le32(e + 4);
+        sStored[i] = stored;
+        sOffset[i] = offset;
     }
     for (uint32_t i = 0; i < baseline; i++) {
         uint8_t e[2];
@@ -163,13 +196,13 @@ bool Fxcg_RomOpenPak(const char* path) {
         sBaseline[i] = Le16(e);
     }
     sBaselineCount = baseline;
-    sDataStart = 28 + pages * 8 + baseline * 2 + rooms * 8 + manifests * 2;
     return true;
 }
 
 extern void Fxcg_BootLog(const char* fmt, ...) __attribute__((weak));
+extern void Fxcg_BootLogFlush(void) __attribute__((weak));
 #define BOOTLOG(...) (Fxcg_BootLog ? Fxcg_BootLog(__VA_ARGS__) : (void)0)
-static unsigned sTraceReads; /* nonzero: log each step of ReadPage */
+#define BOOTLOG_FLUSH() (Fxcg_BootLogFlush ? Fxcg_BootLogFlush() : (void)0)
 
 /* Fill `out` with ROM page `page`. */
 static bool ReadPage(uint32_t page, uint8_t* out) {
@@ -188,21 +221,12 @@ static bool ReadPage(uint32_t page, uint8_t* out) {
     }
     uint16_t stored = sStored[slot];
     long pos = (long)(sDataStart + sOffset[slot]);
-    if (sTraceReads)
-        BOOTLOG("read page %u slot %u pos %ld size %u -> %08X: seek", (unsigned)page, (unsigned)slot, pos,
-                (unsigned)stored, (unsigned)(uintptr_t)out);
-    if (sTraceReads)
-        BOOTLOG("  read");
     if (!PakRead((uint32_t)pos, sPacked, stored))
         return Fail("Reading Picori.pak failed.");
-    if (sTraceReads)
-        BOOTLOG("  inflate");
     if (stored == PAGE_SIZE)
         memcpy(out, sPacked, PAGE_SIZE);
     else if (cglink_inflate(sPacked, stored, out, PAGE_SIZE) != (long)PAGE_SIZE)
         return Fail("A page in Picori.pak does not decompress.");
-    if (sTraceReads)
-        BOOTLOG("  ok");
     return true;
 #endif
 }
@@ -357,7 +381,9 @@ bool Fxcg_RomInitWith(unsigned frames) {
 #ifndef FXCG_ROM_SYNTHETIC
     if (!Fxcg_RomOpenPak(FXCG_ROM_PAK))
         return false;
-    BOOTLOG("rom: pak open, rom=%u bytes, baseline=%u", (unsigned)sRomSize, (unsigned)sBaselineCount);
+    BOOTLOG("rom: pak open, rom=%u bytes, pages=%u, baseline=%u",
+            (unsigned)sRomSize, (unsigned)sPageCount, (unsigned)sBaselineCount);
+    BOOTLOG_FLUSH();
 #ifdef TMC_FXCG_BOOTLOG
     /* Isolate the reset seen while pinning: inflate from memory with no
      * file I/O, then file reads with no inflate, timestamped (RTC ticks,
@@ -367,33 +393,49 @@ bool Fxcg_RomInitWith(unsigned frames) {
         uint16_t slot = sSlot[307];
         uint16_t stored = slot != NO_PAGE ? sStored[slot] : 0;
         if (stored && stored != PAGE_SIZE && PakRead(sDataStart + sOffset[slot], sPacked, stored)) {
-            BOOTLOG("stress: inflate page 307 from memory, t=%u", (unsigned)rtc_ticks());
+            BOOTLOG("stress: inflate begin page=307 iterations=3000 t=%u", (unsigned)rtc_ticks());
+            BOOTLOG_FLUSH();
+            unsigned done = 0;
             for (unsigned i = 1; i <= 3000; i++) {
                 long r = cglink_inflate(sPacked, stored, sFrames[0], PAGE_SIZE);
                 if (r != (long)PAGE_SIZE) {
-                    BOOTLOG("stress: inflate %u returned %ld", i, r);
+                    BOOTLOG("stress: inflate failed iteration=%u returned=%ld", i, r);
                     break;
                 }
-                if (i % 250 == 0)
-                    BOOTLOG("stress: inflate x%u ok t=%u", i, (unsigned)rtc_ticks());
+                done++;
             }
+            BOOTLOG("stress: inflate complete=%u/3000 t=%u", done, (unsigned)rtc_ticks());
+            BOOTLOG_FLUSH();
+        } else {
+            BOOTLOG("stress: inflate skipped page=307 stored=%u", (unsigned)stored);
+            BOOTLOG_FLUSH();
         }
-        BOOTLOG("stress: freads, t=%u", (unsigned)rtc_ticks());
-        uint32_t x = 1;
+
+        BOOTLOG("stress: aligned reads begin iterations=3000 slots=%u t=%u",
+                (unsigned)sPageCount, (unsigned)rtc_ticks());
+        BOOTLOG_FLUSH();
+        uint32_t x = 1, checksum = 0;
+        unsigned readsDone = 0;
         for (unsigned i = 1; i <= 3000; i++) {
             x = x * 1103515245u + 12345u;
-            uint32_t s2 = (x >> 8) % ROM_PAGES;
-            if (s2 >= ROM_PAGES || sSlot[s2] == NO_PAGE)
-                continue;
-            uint16_t sl = sSlot[s2];
-            if (!PakRead(sDataStart + sOffset[sl], sPacked, sStored[sl])) {
-                BOOTLOG("stress: fread %u failed", i);
+            uint16_t sl = (uint16_t)((x >> 8) % sPageCount);
+            uint16_t size = sStored[sl];
+            uint32_t pos = sDataStart + sOffset[sl];
+            if (!PakRead(pos, sPacked, size)) {
+                BOOTLOG("stress: aligned read failed iteration=%u slot=%u pos=%u size=%u",
+                        i, (unsigned)sl, (unsigned)pos, (unsigned)size);
                 break;
             }
-            if (i % 250 == 0)
-                BOOTLOG("stress: fread x%u ok t=%u", i, (unsigned)rtc_ticks());
+            checksum = (checksum << 5) - checksum;
+            checksum ^= ((uint32_t)sPacked[0] << 24) | ((uint32_t)sPacked[size >> 1] << 8) |
+                        (uint32_t)sPacked[size - 1];
+            readsDone++;
         }
-        BOOTLOG("stress: done, t=%u", (unsigned)rtc_ticks());
+        BOOTLOG("stress: aligned reads complete=%u/3000 checksum=%08X t=%u",
+                readsDone, (unsigned)checksum, (unsigned)rtc_ticks());
+        BOOTLOG_FLUSH();
+        BOOTLOG("stress: all stages done, t=%u", (unsigned)rtc_ticks());
+        BOOTLOG_FLUSH();
     }
 #endif
     /* Every room needs the baseline: load it now and keep it, leaving at
@@ -408,15 +450,16 @@ bool Fxcg_RomInitWith(unsigned frames) {
             }
         if (page == ROM_PAGES || pinned[page & 1] >= pinLimit)
             continue;
-        sTraceReads = (pinned[0] + pinned[1]) >= 60 && (pinned[0] + pinned[1]) < 130;
         if (!Fxcg_RomFetch(page, true))
             return false;
         pinned[page & 1]++;
-        if ((pinned[0] + pinned[1]) % 32 == 1)
+        if ((pinned[0] + pinned[1]) % 32 == 1) {
             BOOTLOG("rom: pinned %u pages (last %u)", pinned[0] + pinned[1], (unsigned)page);
+            BOOTLOG_FLUSH();
+        }
     }
-    sTraceReads = 0;
     BOOTLOG("rom: baseline done, pinned %u+%u", pinned[0], pinned[1]);
+    BOOTLOG_FLUSH();
 #endif
     gRomData = (unsigned char*)(uintptr_t)FXCG_ROM_WINDOW;
     gRomSize = sRomSize;
