@@ -3,7 +3,7 @@
 **Date:** 2026-12-02  
 **Repository:** `HelaFaye/tmc`  
 **Working branch:** `wip/fxcg-pak-read-stress-isolation`  
-**Branch head at handoff:** `123be8d25392582bf0d33392e4aff52858f8a2de`  
+**Implementation head verified:** `123be8d25392582bf0d33392e4aff52858f8a2de`  
 **Draft PR:** [#1 — fx-CG50: demand-page ROM data with a CLOCK cache](https://github.com/HelaFaye/tmc/pull/1)
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
