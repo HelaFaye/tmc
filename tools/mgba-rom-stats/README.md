@@ -124,8 +124,13 @@ Build:
     cmake --build build/mgba-build --target tmc-mgba-romstats --parallel 2
     build/mgba-build/tmc-mgba-romstats --self-test
 
-The self-test checks mirror aliasing, SRAM-region exclusion, two page counts,
-two exact-address counts and a statistics export/import round trip.
+The self-test first initializes an mGBA GBA core with a synthetic ROM and calls
+`GBALoadMultiple()` for three selected registers. It verifies the loaded
+register values and exactly one counted data read at each word address
+(`0x100`, `0x104`, `0x108`). This exercises the same `LOAD_CART` macro
+used by ARM block transfers, rather than only calling the counter hook directly.
+It then checks mirror aliasing, SRAM-region exclusion, page/address counts and
+a statistics export/import round trip.
 
 ## Checkpoint and automatic continuation
 
