@@ -41,9 +41,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
-      ASSETS_REPO: ${{ vars.ASSETS_REPO }}
-      ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
-      TAS_CHECKPOINT_KEY: ${{ secrets.TAS_CHECKPOINT_KEY }}
       TAS_MOVIE_PATH: ${{ inputs.tas_movie_path }}
       TAS_MANIFEST_PATH: ${{ inputs.tas_manifest_path }}
       RESUME_RUN_ID: ${{ inputs.resume_run_id }}
@@ -60,6 +57,10 @@ jobs:
 
       - name: Check required repository secrets and variables
         shell: bash
+        env:
+          ASSETS_REPO: ${{ vars.ASSETS_REPO }}
+          ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+          TAS_CHECKPOINT_KEY: ${{ secrets.TAS_CHECKPOINT_KEY }}
         run: |
           test -n "$ASSETS_REPO" || { echo "Repository variable ASSETS_REPO is required" >&2; exit 2; }
           test -n "$ASSETS_TOKEN" || { echo "Repository secret ASSETS_TOKEN is required" >&2; exit 2; }
@@ -161,6 +162,8 @@ jobs:
 
       - name: Restore and authenticate checkpoint
         if: env.RESUME_RUN_ID != ''
+        env:
+          TAS_CHECKPOINT_KEY: ${{ secrets.TAS_CHECKPOINT_KEY }}
         run: |
           python3 tools/mgba-rom-stats/checkpoint_crypto.py unpack \
             --input build/checkpoint-restore/checkpoint.enc \
@@ -206,6 +209,8 @@ jobs:
         id: encrypt
         if: always()
         shell: bash
+        env:
+          TAS_CHECKPOINT_KEY: ${{ secrets.TAS_CHECKPOINT_KEY }}
         run: |
           if [ -s build/checkpoint/progress.ini ]; then
             python3 tools/mgba-rom-stats/checkpoint_crypto.py pack \
