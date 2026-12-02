@@ -1,0 +1,243 @@
+name: Japanese Minish Cap 100% TAS ROM statistics
+
+on:
+  workflow_dispatch:
+    inputs:
+      tas_movie_path:
+        description: "Path to the verified Japanese 100% BK2 movie inside the private assets repository"
+        required: true
+        type: string
+      tas_manifest_path:
+        description: "Path to the TAS verification JSON inside the private assets repository"
+        required: true
+        type: string
+      resume_run_id:
+        description: "Previous workflow run ID containing the encrypted checkpoint (leave empty for a fresh run)"
+        required: false
+        type: string
+      chunk_frames:
+        description: "Maximum frames this dispatch runs (18446744073709551615 means through the end)"
+        required: false
+        default: "18446744073709551615"
+        type: string
+      checkpoint_every:
+        description: "Save a resumable state/counter checkpoint every N TAS frames"
+        required: false
+        default: "10000"
+        type: string
+      rtc_epoch:
+        description: "Fixed mGBA RTC Unix epoch for deterministic playback"
+        required: false
+        default: "946684800"
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  collect:
+    name: Collect Japanese 100% TAS ROM reads
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      ASSETS_REPO: ${{ vars.ASSETS_REPO }}
+      ASSETS_TOKEN: ${{ secrets.ASSETS_TOKEN }}
+      TAS_CHECKPOINT_KEY: ${{ secrets.TAS_CHECKPOINT_KEY }}
+      TAS_MOVIE_PATH: ${{ inputs.tas_movie_path }}
+      TAS_MANIFEST_PATH: ${{ inputs.tas_manifest_path }}
+      RESUME_RUN_ID: ${{ inputs.resume_run_id }}
+      CHUNK_FRAMES: ${{ inputs.chunk_frames }}
+      CHECKPOINT_EVERY: ${{ inputs.checkpoint_every }}
+      RTC_EPOCH: ${{ inputs.rtc_epoch }}
+      MGBA_COMMIT: 134f58970928c8459f628e931f8ce00e70c4912f
+
+    steps:
+      - name: Check out TMC collector
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          persist-credentials: false
+
+      - name: Check required repository secrets and variables
+        shell: bash
+        run: |
+          test -n "$ASSETS_REPO" || { echo "Repository variable ASSETS_REPO is required" >&2; exit 2; }
+          test -n "$ASSETS_TOKEN" || { echo "Repository secret ASSETS_TOKEN is required" >&2; exit 2; }
+          test -n "$TAS_CHECKPOINT_KEY" || { echo "Repository secret TAS_CHECKPOINT_KEY is required" >&2; exit 2; }
+          [[ "$TAS_CHECKPOINT_KEY" =~ ^[0-9a-fA-F]{64}$ ]] || {
+            echo "TAS_CHECKPOINT_KEY must be 32 bytes encoded as 64 hexadecimal characters" >&2
+            exit 2
+          }
+          [[ "$CHUNK_FRAMES" =~ ^[0-9]+$ ]] && [[ "$CHECKPOINT_EVERY" =~ ^[0-9]+$ ]] || {
+            echo "chunk_frames and checkpoint_every must be positive integers" >&2
+            exit 2
+          }
+          [[ "$RTC_EPOCH" =~ ^-?[0-9]+$ ]] || { echo "rtc_epoch must be an integer" >&2; exit 2; }
+
+      - name: Check out private ROM and TAS assets
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ vars.ASSETS_REPO }}
+          token: ${{ secrets.ASSETS_TOKEN }}
+          path: _private_assets
+          persist-credentials: false
+
+      - name: Check out pinned mGBA source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: mgba-emu/mgba
+          ref: 134f58970928c8459f628e931f8ce00e70c4912f
+          path: build/mgba-src
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install Python crypto dependency
+        run: python3 -m pip install --disable-pip-version-check cryptography
+
+      - name: Resolve and validate private inputs
+        shell: bash
+        run: |
+          case "$TAS_MOVIE_PATH" in
+            ""|/*|../*|*/../*|*/..) echo "Movie path must be relative to the private assets root" >&2; exit 2 ;;
+          esac
+          case "$TAS_MANIFEST_PATH" in
+            ""|/*|../*|*/../*|*/..) echo "Manifest path must be relative to the private assets root" >&2; exit 2 ;;
+          esac
+          ROM="$GITHUB_WORKSPACE/_private_assets/baserom_jp.gba"
+          MOVIE="$GITHUB_WORKSPACE/_private_assets/$TAS_MOVIE_PATH"
+          MANIFEST="$GITHUB_WORKSPACE/_private_assets/$TAS_MANIFEST_PATH"
+          test -s "$ROM" || { echo "Private Japanese ROM baserom_jp.gba is missing" >&2; exit 2; }
+          test -s "$MOVIE" || { echo "Private TAS movie is missing: $TAS_MOVIE_PATH" >&2; exit 2; }
+          test -s "$MANIFEST" || { echo "Private TAS manifest is missing: $TAS_MANIFEST_PATH" >&2; exit 2; }
+          ROM_SHA1="$(sha1sum "$ROM" | cut -d' ' -f1)"
+          test "$ROM_SHA1" = "6c5404a1effb17f481f352181d0f1c61a2765c5d" || {
+            echo "baserom_jp.gba is not the expected Minish Cap Japanese revision" >&2
+            exit 2
+          }
+          echo "ROM_SHA1=$ROM_SHA1" >> "$GITHUB_ENV"
+
+      - name: Convert verified BK2 input into normalized GBA frame stream
+        run: |
+          python3 tools/mgba-rom-stats/parse_bk2.py \
+            --rom "$GITHUB_WORKSPACE/_private_assets/baserom_jp.gba" \
+            --movie "$GITHUB_WORKSPACE/_private_assets/$TAS_MOVIE_PATH" \
+            --tas-manifest "$GITHUB_WORKSPACE/_private_assets/$TAS_MANIFEST_PATH" \
+            --output-dir build/jp-tas-input
+          jq . build/jp-tas-input/input_manifest.json
+
+      - name: Apply pinned mGBA ROM-read instrumentation
+        run: |
+          python3 tools/mgba-rom-stats/patch_mgba.py build/mgba-src --tmc-source "$GITHUB_WORKSPACE"
+          test "$(git -C build/mgba-src rev-parse HEAD)" = "$MGBA_COMMIT"
+
+      - name: Configure mGBA core and collector
+        run: |
+          cmake -S build/mgba-src -B build/mgba-build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DLIBMGBA_ONLY=ON \
+            -DM_CORE_GBA=ON \
+            -DM_CORE_GB=OFF \
+            -DENABLE_DEBUGGERS=OFF \
+            -DENABLE_SCRIPTING=OFF \
+            -DBUILD_STATIC=ON \
+            -DBUILD_SHARED=OFF \
+            -DTMC_BUILD_ROM_STATS=ON \
+            -DTMC_ROM_STATS_SOURCE="$GITHUB_WORKSPACE/tools/mgba-rom-stats"
+
+      - name: Build the instrumented GBA runner
+        run: cmake --build build/mgba-build --target tmc-mgba-romstats --parallel 2
+
+      - name: Run counter and serialization self-test
+        run: build/mgba-build/tmc-mgba-romstats --self-test
+
+      - name: Download encrypted checkpoint from the previous run
+        if: env.RESUME_RUN_ID != ''
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          name: tmc-jp-100tas-checkpoint
+          run-id: ${{ inputs.resume_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/checkpoint-restore
+
+      - name: Restore and authenticate checkpoint
+        if: env.RESUME_RUN_ID != ''
+        run: |
+          python3 tools/mgba-rom-stats/checkpoint_crypto.py unpack \
+            --input build/checkpoint-restore/checkpoint.enc \
+            --output-dir build/checkpoint
+
+      - name: Initialize a fresh checkpoint directory
+        if: env.RESUME_RUN_ID == ''
+        run: mkdir -p build/checkpoint
+
+      - name: Replay deterministic TAS input and accumulate ROM-read counters
+        id: replay
+        shell: bash
+        run: |
+          INPUT_FRAMES="$(jq -r '.input_frames' build/jp-tas-input/input_manifest.json)"
+          MOVIE_SHA256="$(jq -r '.movie_sha256' build/jp-tas-input/input_manifest.json)"
+          INPUT_SHA256="$(jq -r '.input_sha256' build/jp-tas-input/input_manifest.json)"
+          MANIFEST_SHA256="$(jq -r '.manifest_sha256' build/jp-tas-input/input_manifest.json)"
+          RUNNER="$GITHUB_WORKSPACE/build/mgba-build/tmc-mgba-romstats"
+
+          mkdir -p "$RUNNER_TEMP/mgba-home"
+          export HOME="$RUNNER_TEMP/mgba-home"
+          export XDG_CONFIG_HOME="$HOME/.config"
+          export XDG_DATA_HOME="$HOME/.local/share"
+
+          set -- \
+            --rom "$GITHUB_WORKSPACE/_private_assets/baserom_jp.gba" \
+            --inputs "$GITHUB_WORKSPACE/build/jp-tas-input/inputs.bin" \
+            --input-frames "$INPUT_FRAMES" \
+            --checkpoint-dir "$GITHUB_WORKSPACE/build/checkpoint" \
+            --rom-sha1 "$ROM_SHA1" \
+            --movie-sha256 "$MOVIE_SHA256" \
+            --input-sha256 "$INPUT_SHA256" \
+            --manifest-sha256 "$MANIFEST_SHA256" \
+            --mgba-commit "$MGBA_COMMIT" \
+            --chunk-frames "$CHUNK_FRAMES" \
+            --checkpoint-every "$CHECKPOINT_EVERY" \
+            --rtc-epoch "$RTC_EPOCH"
+          if [ -n "$RESUME_RUN_ID" ]; then set -- "$@" --resume; fi
+
+          timeout --preserve-status --signal=INT --kill-after=120s 330m "$RUNNER" "$@"
+
+      - name: Encrypt latest coherent checkpoint
+        id: encrypt
+        if: always()
+        shell: bash
+        run: |
+          if [ -s build/checkpoint/progress.ini ]; then
+            python3 tools/mgba-rom-stats/checkpoint_crypto.py pack \
+              --checkpoint-dir build/checkpoint \
+              --output build/checkpoint.enc
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No complete checkpoint was published; nothing to upload"
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload encrypted checkpoint only
+        if: always() && steps.encrypt.outputs.available == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tmc-jp-100tas-checkpoint
+          path: build/checkpoint.enc
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Publish non-sensitive run summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Japanese Minish Cap TAS ROM statistics"
+            if [ -s build/checkpoint/progress.ini ]; then
+              grep -E '^(next_input_frame|total_input_frames|complete|mgba_commit)=' build/checkpoint/progress.ini
+              echo
+              echo "The checkpoint artifact, if uploaded, is AES-256-GCM encrypted."
+              echo "ROM, BK2 movie, normalized input stream, plaintext state and raw counters were not uploaded."
+            else
+              echo "No resumable checkpoint was produced in this run."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
