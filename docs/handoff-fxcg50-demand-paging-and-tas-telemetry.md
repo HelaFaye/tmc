@@ -3,7 +3,7 @@
 **Date:** 2026-12-02  
 **Repository:** `HelaFaye/tmc`  
 **Working branch:** `wip/fxcg-pak-read-stress-isolation`  
-**Branch head at handoff:** `ad99cfc5d09c8f24a63c4cfd3485d7cd31bfdce9`  
+**Branch head at handoff:** `123be8d25392582bf0d33392e4aff52858f8a2de`  
 **Draft PR:** [#1 — fx-CG50: demand-page ROM data with a CLOCK cache](https://github.com/HelaFaye/tmc/pull/1)
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
@@ -32,19 +32,19 @@ Then exercise several room/area transitions, repeated visits, doors/warps, and a
 ### Branch and PR
 
 - Branch: `wip/fxcg-pak-read-stress-isolation`
-- Head: `ad99cfc5d09c8f24a63c4cfd3485d7cd31bfdce9`
+- Head: `123be8d25392582bf0d33392e4aff52858f8a2de`
 - Draft PR: [#1](https://github.com/HelaFaye/tmc/pull/1), base `fx-cg50`.
 
-### Latest known verification at commit `a0f1ee3`
+### Latest verification at commit `123be8d`
 
-- **mGBA ROM-read tooling CI:** passed on the preceding revision in runs [46879450712](https://github.com/HelaFaye/tmc/actions/runs/46879450712) and [46879438714](https://github.com/HelaFaye/tmc/actions/runs/46879438714). The current `ad99cfc` run [46880030899](https://github.com/HelaFaye/tmc/actions/runs/46880030899) failed during instrumentation patch application, before configure/build. Parser/scope, checkpoint crypto, and continuation tests all passed. The cause is an extra second `LOAD_CART` replacement: the earlier GBALoad32 hook already targets that shared macro. The next commit removes the redundant replacement and leaves one hook serving both GBALoad32 and GBALoadMultiple.
-- **fx-CG50 emulator smoke test:** running at the time of this handoff, run [46879450674](https://github.com/HelaFaye/tmc/actions/runs/46879450674). Do not count it as a pass until it completes.
-- **Multi-platform CI Build:** running at the time of this handoff, run [46879450889](https://github.com/HelaFaye/tmc/actions/runs/46879450889). The Linux x86_64 build, Linux arm64, Windows x86_64/arm64, macOS x86_64 and Android matrix jobs had started; the macOS arm64 matrix leg was already cancelled. Do not call this run fully green.
-- **Big-endian workflow:** failed before creating any jobs, run [46879435736](https://github.com/HelaFaye/tmc/actions/runs/46879435736). This is a workflow-dispatch/job-creation problem or configuration issue, not a meaningful big-endian code result. Investigate separately.
+- **mGBA ROM-read statistics tooling:** passed at the current head in runs [46880471645](https://github.com/HelaFaye/tmc/actions/runs/46880471645) and [46880465417](https://github.com/HelaFaye/tmc/actions/runs/46880465417). Both runs passed the BK2 parser/qualification tests, encrypted-checkpoint round-trip and tamper-rejection tests, continuation-planner tests, the instrumentation patch application, mGBA configure/build, and the ROM statistics serialization/self-test. The redundant second `LOAD_CART` replacement that failed at `ad99cfc` has been removed.
+- **fx-CG50 emulator smoke test:** still running at the time of handoff, run [46880471547](https://github.com/HelaFaye/tmc/actions/runs/46880471547). It had reached toolchain setup; the calculator build, emulator probes, host cache regression and hardware artifact upload were still pending.
+- **Multi-platform CI Build:** still running, run [46880471704](https://github.com/HelaFaye/tmc/actions/runs/46880471704). The memory-layout validation passed. Android, Linux x86_64/arm64, macOS x86_64 and Windows x86_64/arm64 jobs were in progress; macOS arm64 was cancelled. Do not call the matrix fully green until the required legs complete.
+- **Big-endian workflow:** failed before creating any jobs, run [46880462647](https://github.com/HelaFaye/tmc/actions/runs/46880462647). This is not a meaningful big-endian code result. Investigate its workflow-dispatch/job-creation issue separately.
 
-Earlier revisions have successful emulator and mGBA tooling runs, but the runs above are the relevant current-head results. The current native TAS feeder writes the active-low GBA KEYINPUT register directly immediately before `ReadKeyInput()`; the normal PC build is compiling that change in the current CI run, but no Japanese TAS replay has yet been executed.
+The native TAS feeder writes the active-low GBA KEYINPUT register immediately before `ReadKeyInput()`, bypassing the deferred SDL edge cache. The normal PC build is still being compiled by the multi-platform job; no native TAS replay has been run. No private Japanese ROM or TAS movie was executed in this session, and no physical-calculator validation of the lazy gameplay build was performed.
 
-Automatic TAS continuation still requires both `mgba-jp-100tas-stats.yml` and `mgba-jp-100tas-continuation.yml` to be installed on the repository's default `master` branch. The branch's TAS workflow is not yet active for a real full run.
+Automatic TAS continuation still requires both `mgba-jp-100tas-stats.yml` and `mgba-jp-100tas-continuation.yml` to be installed on the repository's default `master` branch. The workflows are present on this feature branch, but the `workflow_run` supervisor will not automatically continue real runs until it is installed on the default branch.
 
 ## 3. What is implemented at this head
 
@@ -124,13 +124,15 @@ per-access disk write. Cartridge mirror aliases normalize to one physical ROM
 offset.
 
 The mGBA counter patch is schema v2 and records **cartridge data reads only**:
-scalar reads through GBALoad8/16/32, each ROM word read by the separate
-GBALoadMultiple/LOAD_CART block-transfer path, and DMA source reads through
-the CPU load16/load32 handlers. ARM/Thumb instruction fetches are excluded.
-The runner disables mGBA idle-loop analysis so speculative ROM lookahead
-does not pollute the profile. Counts are logical emulated memory-read starts,
-not physical GBA bus micro-operations. The v2 runner rejects v1 checkpoints
-created under the former mixed instruction/data semantics.
+GBALoad8/16 use their scalar hooks. The 32-bit read hook is inside the shared
+`LOAD_CART` macro, used by both GBALoad32 and GBALoadMultiple's ARM
+block-transfer loop; it therefore counts scalar 32-bit loads and each word
+read by LDM. DMA source reads route through the CPU's load16/load32 handlers.
+ARM/Thumb instruction fetches are excluded. The runner disables mGBA
+idle-loop analysis so speculative ROM lookahead does not pollute the profile.
+Counts are logical emulated memory-read starts, not physical GBA bus
+micro-operations. The v2 runner rejects v1 checkpoints created under the
+former mixed instruction/data semantics.
 
 **D1 calculator residency faults.** Fxcg_RomServiceFault runs on a TLB miss
 for a nonresident page. A resident page can be read many times without
@@ -184,9 +186,10 @@ The instrumentation patch excludes opcode fetches from the v2 data profile.
 The existing 32-bit ROM hook is inside the shared LOAD_CART macro, called by
 both GBALoad32 and GBALoadMultiple. This counts scalar 32-bit loads plus every
 word read by ARM block-transfer instructions. DMA uses the scalar load16/
-load32 handlers. A focused runtime test invoking GBALoadMultiple with a known
-ROM range would still strengthen the verification beyond patch application,
-build and counter serialization tests.
+load32 handlers. The pinned mGBA patch now applies and builds in CI. A focused
+runtime test invoking GBALoadMultiple with a known ROM range would still
+strengthen coverage beyond patch application, build and counter
+serialization tests.
 
 ### Automatic interruption and resume
 
@@ -233,9 +236,9 @@ hardware gate.
 
 ### Required next verification
 
-1. Re-run mGBA tooling CI after removing the redundant LOAD_CART replacement.
-   Confirm the one shared hook compiles and passes the stats self-test; add a
-   focused GBALoadMultiple runtime test if practical.
+1. Add a focused mGBA runtime test that invokes GBALoadMultiple against a
+   known ROM region and verifies one count per word. The instrumentation
+   patch/build and existing stats self-test are now green at 123be8d.
 2. Download and replay the improved 18,653-frame opening fixture; retain the
    19,043-frame predecessor as a comparison. The private Japanese ROM is
    needed even for this smoke fixture.
