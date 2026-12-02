@@ -1,10 +1,20 @@
 # fx-CG50 D1: ROM-window paging spike
 
-Status: **blocked on a safe TLB-miss refill path**. CI proves the `.gint.tlbh`
-link override and builds a UTLB snapshot add-in, but the snapshot currently
-reads P4 UTLB arrays from P0 and is **not safe to run on hardware**. The ROM
-reader remains fail-closed pending a corrected P2 snapshot and isolated refill
-test.
+Status: **historical architectural investigation; superseded by the
+2026-12-02 D1 implementation**. The original open-gate checklist below records
+what was unresolved before the D1 handler, P2 invalidation helper, PCPK reader,
+demand paging and CLOCK cache were implemented. Do not read its old
+"fail-closed" or "open" statements as current project status. For the current
+design, CI evidence, hardware artifact and physical test procedure, use
+[`docs/fx-cg50-d1-pager.md`](fx-cg50-d1-pager.md), the
+[`docs/fx-cg50-progress.md`](fx-cg50-progress.md) and the
+[`docs/handoff-fxcg50-demand-paging-and-tas-telemetry.md`](handoff-fxcg50-demand-paging-and-tas-telemetry.md).
+
+The architectural constraints established here remain relevant: memory-mapped
+UTLB access belongs in privileged P2 code; P2 execution needs its own hardware
+proof; file I/O/DEFLATE must stay out of the TLB-miss handler; and the stock
+add-in code-miss path must remain intact. The pager is now implemented and
+emulator-tested, but physical target validation is still required.
 
 ## Findings
 
@@ -206,7 +216,7 @@ than user break while `SR.BL=1` causes reset behavior. Do not enable ROM paging
 or install a real TLB handler based solely on this synthetic-state result.
 See `docs/fx-cg50-p2-bl-rb-probe.md`.
 
-## Required spike, before game integration
+## Historical pre-integration spike checklist (superseded 2026-12-02)
 
 | Check | State | Evidence / next action |
 |---|---|---|
@@ -236,8 +246,10 @@ bookkeeping and per-room preloading be connected. If the Gint hook cannot be
 replaced or safely chained on the target, use the documented accessor fallback
 rather than shipping an unstable vector.
 
-No custom TLB handler is introduced by this work. `port/fxcg/fxcg_rom.c` must
-continue to fail initialization until the isolated refill test passes.
+Historical state before the D1 implementation: no custom handler had yet been
+introduced and `Fxcg_RomInit()` was fail-closed. This statement is superseded
+by the later opt-in implementation in `port/fxcg/fxcg_tlbh.S` and
+`port/fxcg/fxcg_rom.c`; see `docs/fx-cg50-d1-pager.md` for current status.
 
 ## 2026-11-20: stage-8 stall and straight-line P2 follow-up
 

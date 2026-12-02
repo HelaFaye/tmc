@@ -6,6 +6,26 @@ startup working-set finding and test sequence are in
 [`fx-cg50-d1-paging-spike.md`](fx-cg50-d1-paging-spike.md). Update this file
 with every step that changes what is known.
 
+### 2026-12-02: catch-up from the last implementation commit
+
+The last implementation/test commit is `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. The current PR head is `3b48446c22b77b54b423022dd1bd1027c96925c2`. Comparing those revisions shows nine documentation-only commits touching only this progress log and the engineering handoff; no implementation source, assembly, tests, or workflow files changed after the implementation baseline.
+
+Current-head verification:
+
+- mGBA ROM-read statistics and the synthetic `GBALoadMultiple()` runtime counter test passed in [run 46890987654](https://github.com/HelaFaye/tmc/actions/runs/46890987654).
+- Big-endian/little-endian host compile/link passed in [run 46890987857](https://github.com/HelaFaye/tmc/actions/runs/46890987857). This is compile/link evidence; the private-ROM frame-comparison lane remains unavailable without `ASSETS_TOKEN`/`ASSETS_REPO`.
+- The emulator workflow passed in [run 46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802): normal Picori smoke test, P2 SR readback, all eight synthetic D1 pager stages, all eight PCPK-backed stages, expected missing-pak rejection, host CLOCK cache regression, and hardware add-in builds.
+- The PCPK emulator measurements were unchanged: `fs_reads=3607`, `fs_bytes=6391180`, `fetches=3092`, `evictions=3084`, `invalidations=3084`, `upcalls=3091`, `REGS_MISMATCH_MASK=0000`, `RESULT=PASS`. These are emulator/host measurements, not physical fx-CG50 measurements.
+- The latest emulator run reproduced `Invalid memory read at fffff004`: PC `003003f8` after the synthetic probe, and PC `003003fa` after both the PCPK and missing-pak probes. The successful paths still report `D1_EMU_DONE_CODE=0`; the expected negative path reports `1`. The warning is after the probe result and before the harness reports completion. Its exact guest instruction/source is unresolved; do not silently classify it as harmless.
+- Fresh hardware artifact [15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432) contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. I downloaded the archive and independently verified both files: probe `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; lazy gameplay add-in `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
+- Current multi-platform CI [run 46890987928](https://github.com/HelaFaye/tmc/actions/runs/46890987928) is still in progress. Android, Linux x86_64/ARM64, Windows x86_64 and macOS x86_64 are complete and successful; Windows ARM64 is still building. macOS ARM64 is cancelled by the matrix strategy. Do not record this run as complete until Windows ARM64 finishes.
+
+**Next steps, in order:**
+
+1. Physical fx-CG50 validation: run the fresh `D1-PAGER-PROBE.g3a` first, then `Picori-D1-LAZY.g3a`, using the same valid `/Picori.pak`. Retrieve `/D1-PAGER.TXT` and `/PICORI.LOG`; check deferred baseline, `Port_LoadRom done`, title/file-select entry, room transitions, warps, repeated visits and a longer uninterrupted session.
+2. Trace the `0xfffff004` emulator read to its guest instruction and decide whether to stop the interpreter immediately after the done-port write or fix the guest/harness contract. Do not add a fake read value merely to suppress the warning.
+3. Resume TAS work only with its missing inputs/configuration: a verified Japanese 100% BK2 + manifest, private Japanese ROM access, checkpoint key, and default-branch installation of both workflow files before relying on automatic cross-run continuation. Opening clips are smoke fixtures, not full-game coverage.
+4. After physical pager stability, collect frame-stall/cold-miss measurements. Only then design bounded room-manifest read-ahead and parity-aware cache reserve tuning.
 
 ### 2026-12-02: PR-head verification refresh
 
@@ -27,7 +47,7 @@ Physical lazy-pager gameplay remains untested. Use the current hardware artifact
 | Phase | State |
 |---|---|
 | 0. Measure and set up | ROM working set measured (590 validated rooms); SH-4 toolchain and 623/623 source compile verified; code size measured (about 1.0 MB); upper 3,200 KiB DRAM passed RAMCheck v2 on OS 3.20.0202. Device I/O/baud measurements and the D7 RAM-loader spike remain open; corrected PCPK rebuild remains pending |
-| 1. The game on the calculator | **Current focus.** D1 demand paging and per-parity CLOCK replacement are implemented. PR-head synthetic and PCPK pager probes, missing-pak fail-closed test, host cache regression, and hardware add-in build passed in run 46887511830. Current lazy hardware artifact is available; physical calculator gameplay and OS filesystem stability are still untested. Default build stays fail-closed. Big-/little-endian 32-bit host compile/link pass; runtime frame parity still needs private ROM assets. Room `0x8a:0x02` remains open. |
+| 1. The game on the calculator | **Current focus.** D1 demand paging and per-parity CLOCK replacement are implemented. Synthetic and PCPK emulator probes, missing-pak fail-closed, host CLOCK regression and hardware builds pass; latest evidence is run 46890987802. Fresh physical-test artifact 15610165432 is checksum-verified, but physical calculator gameplay and OS filesystem stability remain untested. Default build remains fail-closed; D1 is opt-in. Big-/little-endian host compile/link pass; private-ROM frame parity remains unavailable. Room `0x8a:0x02` remains open. |
 | 2. Launcher and ESP32 preloading | Link library and preload simulation done (fxLauncher `lib/cglink`); firmware and launcher not started, deliberately deferred until Phase 1 is playable |
 | 3-6 | Not started |
 
@@ -775,7 +795,6 @@ the direct GBALoadMultiple counter check described above.
 **Still outstanding:** executing a real opening BK2 against the private
 Japanese ROM, full 100% TAS collection, uninterrupted-versus-resumed final
 state/counter equality, real interrupted-workflow continuation, native TMC
-port replay comparison and physical fx-CG50 lazy-pager validation. The
-big-endian workflow still fails before creating jobs and is not a test result.
+port replay comparison and physical fx-CG50 lazy-pager validation. The earlier big-endian workflow failure was superseded: current-head run 46890987857 completed successfully for host compile/link. Private-ROM frame comparison remains skipped.
 Automatic continuation also requires both workflow definitions on default
 branch master.

@@ -1,15 +1,22 @@
 # Project Picori on the Casio fx-CG50: port plan
 
-Status: active port, 2026-11-20. Phase 0 measurements and the Phase 1
-calculator build scaffold are in place: all 623 game/generated C files compile
-for SH-4A, `Picori.g3a` links at about 1.15 MB, the fx-CG50 emulator smoke test
-passes, and the upper 3,200 KiB DRAM range passed RAMCheck on the tested
-OS 3.20.0202 device. This is not yet a playable port: `Fxcg_RomInit()` still
-fails closed because D1's TLB-backed ROM window has not been proven.
+Status: active port, updated 2026-12-02. Phase 0 measurements and the
+Phase 1 calculator build are in place. The D1 ROM-window pager, PCPK demand
+reader and per-parity CLOCK cache are implemented behind the opt-in
+`TMC_FXCG_D1_PAGER` build option. Current-head CI passes the synthetic and
+PCPK-backed emulator probes, missing-pak fail-closed check, host cache
+regression, hardware add-in builds, mGBA collector tests and big-/little-endian
+host compile/link checks. A fresh physical-test artifact is available and
+checksum-verified. **The port is not yet hardware-validated or playable on the
+calculator:** the D1 pager and lazy gameplay binary still need a physical
+fx-CG50 run. The default build remains fail-closed.
 
 Progress, measurements, CI results and decisions are logged in
-[`fx-cg50-progress.md`](fx-cg50-progress.md); D1's safety gate is tracked in
-[`fx-cg50-d1-paging-spike.md`](fx-cg50-d1-paging-spike.md).
+[`fx-cg50-progress.md`](fx-cg50-progress.md); the current pager design and
+test procedure are in [`fx-cg50-d1-pager.md`](fx-cg50-d1-pager.md). The
+original design investigation is retained in
+[`fx-cg50-d1-paging-spike.md`](fx-cg50-d1-paging-spike.md) as historical
+research, not as the current implementation status.
 
 ## Goal
 
@@ -341,30 +348,42 @@ Limits of the measurement:
 
 ### Phase 1: the compressed game on the calculator
 
-**Current state (2026-11-20):** the C platform layer, input/VBlank/display
-scaffold and add-in link are implemented. CI builds Picori and boots it in the
-headless Casio emulator. A separate link-only check proves that an application
-object can provide Gint's `.gint.tlbh` section, and CI builds a read-only UTLB
-snapshot add-in. These checks do not implement or exercise ROM paging:
-`Fxcg_RomInit()` remains fail-closed, so the game has not reached its playable
-title-screen milestone.
+**Current state (2026-12-02):** the calculator platform scaffold, game build,
+D1 TLB handler, P2 UTLB invalidation helper, aligned PCPK reader, lazy page
+fault service and per-parity CLOCK cache are implemented. D1 is opt-in; the
+ordinary/default build remains fail-closed. The current design is described in
+`docs/fx-cg50-d1-pager.md`.
 
-Next, complete D1 in isolation: inspect the exact Gint 2.11.0 hook behavior,
-capture UTLB/VBR state on the target OS 3.20.0202 calculator, then prove a
-resident-page refill and safe failure cases before connecting PCPK. Only then
-should the stand-alone add-in load the compressed page pak.
+The pager uses a 16 MiB ROM window at `0x20000000`. Resident pages are mapped
+through the OS's validated syscall `0x09`; a nonresident fault enters the
+normal-context upcall for aligned storage I/O and DEFLATE, then retries the
+faulting instruction. File I/O and decompression do not run in the TLB-miss
+handler. The 352-frame cache is parity split (176 even / 176 odd) and uses
+CLOCK/second-chance replacement. The old eager 280-page baseline warm-up is
+removed; baseline entries are metadata, not mandatory pinned pages.
 
-- Existing platform scaffold:
-  - a gint main loop that calls `AgbMain`;
-  - VBlank pacing from a gint timer;
-  - the keyboard map: D-pad on the arrows, A/B/L/R/Start/Select on F-keys and
-    SHIFT, ALPHA, EXIT and MENU, configurable;
-  - PPU output through the D3 scaler to `dupdate`.
-- Bring-up build: a stand-alone add-in reading the compressed page pak from
-  storage memory through the same page-cache interface the launcher will
-  provide, so moving to the launcher changes no game code.
-- Exit: boots to the title screen, starts a new file and plays through Hyrule
-  Town, with frame hashes matching the PC build for the same inputs.
+**Verified in current-head CI:**
+
+- [Emulator run 46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802): normal add-in smoke, P2 SR readback, all eight synthetic D1 pager stages, all eight PCPK-backed stages, missing-pak rejection, host CLOCK replacement regression and hardware add-in builds passed.
+- The PCPK run read 3,607 files / 6,391,180 bytes and completed 3,092 page fetches, 3,084 evictions and invalidations, 3,091 upcalls, with `REGS_MISMATCH_MASK=0000` and `RESULT=PASS`.
+- The latest [hardware artifact 15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432) includes `D1-PAGER-PROBE.g3a` and `Picori-D1-LAZY.g3a`. SHA-256 values verified against the downloaded artifact manifest: probe `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; lazy gameplay add-in `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
+- [mGBA collector run 46890987654](https://github.com/HelaFaye/tmc/actions/runs/46890987654) and [big-endian host compile/link run 46890987857](https://github.com/HelaFaye/tmc/actions/runs/46890987857) passed. The latter does not establish runtime frame parity because private ROM assets are not configured.
+- [Multi-platform run 46890987928](https://github.com/HelaFaye/tmc/actions/runs/46890987928) is not complete yet: Windows ARM64 was still building at the latest check; macOS ARM64 is intentionally cancelled. Other configured lanes had succeeded.
+
+**Still unproven:** all of the above D1 results are host/emulator/build evidence. No fresh physical fx-CG50 run of the lazy pager has been recorded, and the emulator's test-only done-port path still prints `Invalid memory read at fffff004` after the probe result. The exact guest instruction has not been isolated.
+
+**Next actions:**
+
+1. Run the fresh `D1-PAGER-PROBE.g3a` on the target fx-CG50 / OS 3.20.0202. Confirm all eight report stages pass, `REGS_MISMATCH_MASK=0000`, and retrieve `/D1-PAGER.TXT`.
+2. Only after the pager probe passes, run `Picori-D1-LAZY.g3a` with the same `/Picori.pak`. Retrieve `/PICORI.LOG`; verify deferred baseline, `Port_LoadRom done`, title/file select and gameplay.
+3. Exercise room transitions, doors/warps, repeated room visits and a longer uninterrupted session. Record resets, stalls, missing-page faults and frame continuity.
+4. Trace the emulator `0xfffff004` read to its guest instruction. Do not mask it by inventing a read value.
+5. After physical stability is established, profile cold-fault latency and frame stalls before implementing bounded read-ahead from room manifests.
+
+The Phase 1 exit milestone remains a title-screen/new-file/gameplay session on
+hardware, followed by same-input frame/milestone comparison against the PC
+reference. The existing big-endian host build is a strong compile/link check,
+not a substitute for private-ROM frame parity.
 
 ### Phase 2: the launcher and preloading from the ESP32
 

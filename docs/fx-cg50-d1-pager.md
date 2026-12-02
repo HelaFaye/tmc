@@ -101,3 +101,37 @@ TLB miss:
 - CI runs the probe on an emulator MMU extension written for this test
   (`fx-cg50-emulator.md`). That checks the logic but not the SH7305's
   caches, ITLB or OS mapper, so the hardware run is still required.
+
+
+## Latest verification and physical gate (2026-12-02)
+
+Current-head emulator and hardware-build workflow:
+[run 46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802).
+The synthetic D1 probe and PCPK-backed D1 probe both passed all eight stages;
+the missing-pak run failed initialization as expected. The PCPK run recorded
+3,607 filesystem reads / 6,391,180 bytes, 3,092 page fetches, 3,084 evictions
+and invalidations, 3,091 upcalls, and zero register mismatches. These are
+test-emulator measurements, not fx-CG50 filesystem measurements.
+
+Fresh physical-test artifact:
+[`fxcg50-d1-pager-hardware`, artifact 15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432).
+The downloaded `SHA256SUMS` was checked independently:
+
+- `D1-PAGER-PROBE.g3a`: `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`
+- `Picori-D1-LAZY.g3a`: `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`
+
+Physical order remains mandatory: run `D1-PAGER-PROBE.g3a` first and retrieve
+`/D1-PAGER.TXT`; only after all eight stages pass with
+`REGS_MISMATCH_MASK=0000`, run `Picori-D1-LAZY.g3a` with the same
+`/Picori.pak`. Retrieve `/PICORI.LOG` and verify the deferred-baseline
+message, `Port_LoadRom done`, entry to the title/file-select path, room
+transitions, doors/warps, repeated visits and a longer uninterrupted session.
+The new lazy gameplay binary has been built and checksum-verified, but has not
+yet been run on the physical calculator.
+
+The emulator still reports `Invalid memory read at fffff004` after
+`RESULT=PASS` and before `D1_EMU_DONE_CODE`. In the latest run it appeared at
+PC `003003f8` in the synthetic test and `003003fa` in PCPK and missing-pak
+tests. It remains an unresolved test-harness diagnostic; do not infer that
+emulator PASS makes it harmless or that it represents a calculator hardware
+fault.

@@ -8,6 +8,28 @@
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
 
+## Latest catch-up (2026-12-02)
+
+The last implementation/test commit remains `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. Current PR head `3b48446c22b77b54b423022dd1bd1027c96925c2` is nine commits ahead, and the compare shows only documentation changes in the progress log and this handoff—no implementation, assembly, test or workflow changes.
+
+Current-head CI:
+
+- [mGBA ROM-read statistics](https://github.com/HelaFaye/tmc/actions/runs/46890987654): passed, including the synthetic `GBALoadMultiple()` counter test.
+- [Big-endian host compile/link](https://github.com/HelaFaye/tmc/actions/runs/46890987857): passed. Runtime frame comparison against the private ROM was not run.
+- [fx-CG50 emulator and hardware build](https://github.com/HelaFaye/tmc/actions/runs/46890987802): passed normal smoke, P2 SR, all eight synthetic and PCPK D1 stages, missing-pak fail-closed, host CLOCK cache regression and hardware builds.
+- [Multi-platform CI](https://github.com/HelaFaye/tmc/actions/runs/46890987928): still in progress at the latest check. Android, Linux x86_64/ARM64, Windows x86_64 and macOS x86_64 succeeded; Windows ARM64 was still building; macOS ARM64 was intentionally cancelled. Wait for the Windows ARM64 job before marking this run complete.
+- Fresh hardware artifact: [`fxcg50-d1-pager-hardware`, artifact 15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432). Independently verified binary SHA-256: `D1-PAGER-PROBE.g3a` = `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; `Picori-D1-LAZY.g3a` = `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
+
+The PCPK emulator run again reported 3,607 file reads / 6,391,180 bytes, 3,092 page fetches, 3,084 evictions and invalidations, 3,091 upcalls, zero register mismatches and `RESULT=PASS`. The missing-pak negative test still rejects initialization as expected. These tests do not establish physical calculator filesystem stability.
+
+The emulator's `Invalid memory read at fffff004` warning reproduced in the new run: PC `003003f8` for the synthetic test and PC `003003fa` for PCPK and missing-pak tests. It occurs after the probe's result line and before the harness prints its done code. Successful cases still exit with code 0 and the negative case with code 1. The harness currently handles writes to the done port; the exact guest instruction that reads this address has not yet been identified. Keep this as an unresolved harness issue, not a proven benign warning.
+
+### Current next action
+
+The highest-value next test is still the physical calculator, not more synthetic emulator stress. Run the fresh `D1-PAGER-PROBE.g3a` first. Only if its report has all eight PASS stages and zero register mismatch should `Picori-D1-LAZY.g3a` be run against the same valid `/Picori.pak`. Capture `/D1-PAGER.TXT` and `/PICORI.LOG`, and record whether startup reaches `rom: baseline deferred count=280; pages inflate on demand` and `Port_LoadRom done`, then exercise title/file selection, room transitions, doors/warps, repeated visits and a longer session.
+
+After that hardware gate, investigate the emulator done-port read. For the TAS campaign, opening fixtures remain only smoke inputs; full-game statistics still require a verified Japanese 100% BK2/manifest and private-ROM credentials. The workflow-run supervisor is not active until both TAS workflow definitions are on the repository's default branch.
+
 ## 1. Current result and immediate next action
 
 The physical calculator previously passed:
@@ -40,7 +62,7 @@ Then exercise several room/area transitions, repeated visits, doors/warps, and a
 - **mGBA ROM-read statistics:** passed on the current PR head in [run 46887511751](https://github.com/HelaFaye/tmc/actions/runs/46887511751). Instrumentation patch application, pinned mGBA build, BK2 parser/qualification tests, encrypted-checkpoint round trip and tamper rejection, continuation-planner tests, and the synthetic-ROM `GBALoadMultiple()` runtime counter test all passed. Runtime self-test: `ROM-STATS-SELF-TEST=PASS reads=3 pages=2 exact_addresses=2 mirror_aliases=1`.
 - **Big-endian host compile/link:** passed on the current PR head in [run 46887511764](https://github.com/HelaFaye/tmc/actions/runs/46887511764). Little-endian i686 and big-endian PowerPC host programs both built and linked from 655 source files. Private-ROM frame comparison remained skipped because `ASSETS_TOKEN`/`ASSETS_REPO` are not configured; this is compile/link evidence, not runtime frame parity.
 - **fx-CG50 emulator and hardware build:** passed on the current PR head in [run 46887511830](https://github.com/HelaFaye/tmc/actions/runs/46887511830). It completed normal Picori boot, P2 SR readback, all eight D1 pager stages, the D1 PCPK/file-I/O probe, the missing-pak fail-closed check, host CLOCK replacement regression, and both hardware add-in builds.
-- **Latest hardware artifact:** [download `fxcg50-d1-pager-hardware`](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074). It contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. Independently checked SHA-256: probe `86a8ac93d785b95ef9890e29b5d35f4fb98b5aaa593aac06c97dd5ea2adb5f1e`; lazy gameplay add-in `221f2cfcb4f35685bbf12305146d9feb0bf8abfcabb17478c038e8517c3f5569`.
+- **Latest hardware artifact:** [download `fxcg50-d1-pager-hardware`](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15610165432). It contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. Independently checked SHA-256: probe `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; lazy gameplay add-in `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
 - **Current PR-head emulator PCPK result:** the synthetic pak run passed all eight stages, with `fs_reads=3607`, `fs_bytes=6391180`, `fetches=3092`, `evictions=3084`, `invalidations=3084`, `upcalls=3091`, and `REGS_MISMATCH_MASK=0000`. The no-pak run failed initialization as expected. This is emulator-path coverage only; the physical OS filesystem is not validated by it. The raw emulator report also emits `Invalid memory read at fffff004` on the test-only completion-port path before `D1_EMU_DONE_CODE=0`; the run still returns success, but the exact read has not yet been traced and remains a harness cleanup item.
 - **Multi-platform CI:** [run 46887511876](https://github.com/HelaFaye/tmc/actions/runs/46887511876), attempt 2, passed Android, Linux ARM64, Linux x86_64, Windows x86_64, Windows ARM64 and macOS x86_64. macOS x86_64's first attempt had a transient exit `-11` during a redundant second `xmake build -y tmc_pc` invocation after the target had already linked; its job-only retry completed the build and uploaded artifact [15609205806](https://github.com/HelaFaye/tmc/actions/runs/46887511876/artifacts/15609205806). macOS ARM64 is intentionally cancelled by the matrix strategy. The workflow run's overall `cancelled` conclusion is due to that excluded lane; all configured deliverable lanes passed. Xmake remains pinned at v3.0.8.
 - **Physical fx-CG50 validation** of the lazy build remains outstanding. Run the latest `D1-PAGER-PROBE.g3a` first, then `Picori-D1-LAZY.g3a` with the same `/Picori.pak`; confirm the baseline is deferred, startup reaches `Port_LoadRom done`, and verify room transitions, warps, repeated visits and longer sessions.
@@ -250,7 +272,7 @@ hardware gate.
 
 ### Required next verification
 
-1. **Physical fx-CG50 test (highest priority):** download the current [hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074), install `D1-PAGER-PROBE.g3a` first, then `Picori-D1-LAZY.g3a`, using the same `/Picori.pak`. Confirm the log reports `baseline deferred`, reaches `Port_LoadRom done`, and sustains room transitions, warps, repeated visits and longer gameplay sessions. Capture `/PICORI.LOG`, resets and visible stalls.
+1. **Physical fx-CG50 test (highest priority):** download the current [hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15610165432), install `D1-PAGER-PROBE.g3a` first, then `Picori-D1-LAZY.g3a`, using the same `/Picori.pak`. Confirm the log reports `baseline deferred`, reaches `Port_LoadRom done`, and sustains room transitions, warps, repeated visits and longer gameplay sessions. Capture `/PICORI.LOG`, resets and visible stalls.
 2. **Big-endian runtime parity:** compile/link now passes on the PR head. Obtain approved private asset credentials/ROM in CI to run title, intro and gameplay frame comparisons under QEMU; do not interpret the current no-ROM skip as runtime parity.
 3. **TAS fixture execution:** download and replay the improved 18,653-frame opening fixture; retain the 19,043-frame predecessor as a comparison. The private Japanese ROM is required even for this smoke fixture.
 4. **Checkpoint determinism:** compare an uninterrupted N-frame run with K frames + checkpoint/restore + N-K frames. Final savestate, cursor, page counters, exact-address counts and total reads must match.
@@ -277,7 +299,7 @@ hardware gate.
 - [Working branch](https://github.com/HelaFaye/tmc/tree/wip/fxcg-pak-read-stress-isolation)
 - [Draft PR #1](https://github.com/HelaFaye/tmc/pull/1)
 - [Latest successful emulator/hardware build](https://github.com/HelaFaye/tmc/actions/runs/46887511830)
-- [D1 pager hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15607987074)
+- [D1 pager hardware artifact](https://github.com/HelaFaye/tmc/actions/runs/46887511830/artifacts/15610165432)
 - [Current mGBA telemetry CI](https://github.com/HelaFaye/tmc/actions/runs/46887511751)
 - [Current big-endian compile/link CI](https://github.com/HelaFaye/tmc/actions/runs/46887511764)
 - [Current multi-platform CI](https://github.com/HelaFaye/tmc/actions/runs/46887511876)

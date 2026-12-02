@@ -88,3 +88,33 @@ page source: the pak index, baseline pinning, DEFLATE and raw pages, and
 page reads from inside the fault upcall. First run (2026-11-26): all stages
 PASS, 3,124 page fetches, 3,116 evictions, 14,201 file reads (7.3 MB).
 A second CI step checks the probe fails closed when the pak is absent.
+
+
+## Current PR-head results and known harness diagnostic (2026-12-02)
+
+The latest current-head run is
+[46890987802](https://github.com/HelaFaye/tmc/actions/runs/46890987802).
+It passed normal Picori emulator boot, P2 SR readback, all eight synthetic
+pager stages, all eight PCPK-backed stages, the missing-pak negative test,
+the host CLOCK replacement regression, and the hardware add-in builds. The
+PCPK test recorded 3,607 reads / 6,391,180 bytes, 3,092 page fetches, 3,084
+evictions and invalidations, 3,091 upcalls, zero register mismatches and
+`RESULT=PASS`. The missing-pak test returned the expected initialization
+failure. None of these results validate the real calculator's OS filesystem
+or SH7305 timing.
+
+The corresponding hardware artifact is
+[`fxcg50-d1-pager-hardware`, artifact 15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432).
+It contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a` and `SHA256SUMS`;
+the two add-in hashes were independently verified and are recorded in
+`docs/fx-cg50-d1-pager.md`.
+
+**Unresolved:** after each D1 probe prints `RESULT=PASS` (or the expected
+missing-pak failure), the emulator logs `Invalid memory read at fffff004`.
+The latest observed PCs are `003003f8` for the synthetic probe and
+`003003fa` for PCPK and missing-pak probes. The harness consumes writes to
+the done port at `0xfffff004`, but the corresponding guest read has not been
+mapped to an exact instruction/source yet. The add-in/harness still reports
+`D1_EMU_DONE_CODE=0` for successful probes and `1` for the missing-pak
+case. This diagnostic must be traced, not suppressed with an invented read
+value and not assumed to be a physical-calculator failure.
