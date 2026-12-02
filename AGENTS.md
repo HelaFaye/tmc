@@ -1,108 +1,40 @@
-# Repository Guidelines
+# AGENTS.md — TMC VR / voxel reconstruction branch
 
-## Project Overview
-Project Picori is a native PC port of **The Legend of Zelda: The Minish Cap**. It builds the zeldaret/tmc decompilation as a C/C++ SDL3 application, replacing GBA hardware with PC shims, VirtuaPPU rendering, and agbplay/VirtuaAPU audio. A SHA1-valid ROM is required for full asset extraction and runtime data.
+This branch is a VR/3D research fork of Project Picori. It reconstructs a three-dimensional world from Minish Cap's own tile, sprite, collision, and room data. The capture/fitting pipeline and OBJ output are ahead of the in-game 3D/VR renderer; do not describe the branch as a playable VR port until that runtime exists and has been tested.
 
-## Architecture & Data Flow
-- Entry flow: `port/port_main.c` initializes SDL3, assets, audio, input, and PPU, then enters `AgbMain()` in `src/main.c`.
-- Game loop: input read -> task dispatcher (`TITLE`, `FILE_SELECT`, `GAME`, etc.) -> entity/script/UI/audio updates -> PPU render (`port/ppu`) -> SDL3 present.
-- Core state is GBA-style global data: `gMain`, `gScreen`, `gUI`, `gSave`, `gRoomControls`, `gRoomVars`, `gEntityLists`.
-- Entity system: fixed pool, max 72 entities, kinds include player, enemies, projectiles, objects, NPCs, player items, and managers. See `include/entity.h`, `src/entity.c`.
-- Rendering: GBA VRAM/OAM/palettes -> `port/ppu/src/mode*.c` -> `port/port_ppu.cpp` -> SDL_Renderer or optional SDL_GPU (`port/port_gpu_renderer.cpp`).
-- Assets: ROM -> `asset_extractor`/asset pipeline -> `assets/` or `dist/<version>/assets/`; runtime fallback can self-extract in slim builds.
-- PPU changes: the software PPU is vendored in-tree at `port/ppu/` — edit it directly and guard with `tools/ppu_parity_check.sh` (byte-exact render parity gate). No submodule, no patches.
+## 1. Read the branch's controlling documents
+- Start with `docs/vr/README.md`, `docs/vr/01-blueprint.md`, `docs/vr/02-implementation-plan.md`, `docs/vr/09-sprints.md`, and the latest reassessment/errata documents.
+- Read `docs/vr/12-reassessment.md` before changing tile/room reconstruction. It supersedes the earlier pixel-column-first assumptions where they conflict.
+- Inspect the active branch, baseline commit, worktree, and the pinned Project Picori/upstream revision. Do not assume the `master` branch's current tree is this branch's source baseline.
 
-## Key Directories
-- `src/` — decompiled game logic: tasks, entities, enemies, objects, NPCs, UI, rooms, scripts, sound.
-- `include/` — shared GBA engine structs, globals, entity/save/screen/map definitions.
-- `port/` — PC port layer: SDL3 entry, renderer, audio, ROM loading, assets, config, ImGui/debug UI, save, crash reports.
-- `port/ppu/` — vendored software GBA PPU renderer (GPL-3.0; was the `libs/ViruaPPU` submodule).
-- `libs/VirtuaAPU/`, `libs/agbplay_core/` — audio emulation/playback components.
-- `tools/` — build-time tools and asset utilities; `tools/CMakeLists.txt` builds many helper binaries.
-- `scripts/` — developer/debug helpers such as `scripts/mazaal_gdb.gdb`.
-- `docs/` — audits, parity notes, widescreen/audio/perf design documents.
-- `mods/` — runtime asset override mods; see `mods/README.md`.
-- `.github/workflows/` — CI/release matrix definitions.
+## 2. ROM-derived asset policy
+- No copyrighted ROM, extracted tile, palette, sprite frame, room dump, derived OBJ/mesh, texture, or harvested asset may be committed or uploaded as a CI artifact.
+- Generate all ROM-derived content locally from a user-supplied, legally obtained ROM. Keep generated caches and dumps in documented ignored locations.
+- Keep reproducible extraction/fitting code, coordinate/material manifests, and non-copyrightable metadata separate from actual derived artwork.
+- Every local result must record the ROM identity/hash, region, source commit, tool version, command, and relevant pipeline parameters. A successful extraction is not permission to redistribute its output.
 
-## VR Voxel Fork (branch `vr`)
-- Adds a voxel/VR layer on top of Picori; start with `docs/vr/README.md`, then `docs/vr/01`–`05` and `ERRATA-brainstorm.md`. `05-rom-and-harvest.md` is the ROM-to-dumps walkthrough.
-- Runtime modules live in `port/vr/` behind `TMC_VR`; room capture is the `TMC_VR` block in `port/port_repro_roomcap.c`, managed by `tools/apply_roomcap_hook.py` (edit the hook there, not in the C file).
-- The offline pipeline is Python in `tools/` (numpy + Pillow, `requirements.txt`): `harvest_rooms.py` → `.tmcr` dumps → `mk_manifests.py` / `shapefit.py` / `room_explore.py` → `.obj`. `tools/voxelate_all.sh` runs it end to end.
-- Read world state from the engine (`gMapTop`/`gMapBottom`, the entity list, `gPlayerEntity`), never from the PPU or OAM. Never read `scroll_x/y`, `aff_x/y`, `oam_offset_x/y` or BG offsets for a view.
-- Never commit the ROM or anything derived from it: dumps, decoded art, sprite frames, meshes. Commit only code and manifests of coordinates and indices; add every new output directory to `.gitignore` in the same commit.
-- Capture builds use `xmake f -y --game_version=USA --repro_harness=y --vr=y`; see "Setup" in `docs/vr/README.md`.
+## 3. Reconstruction correctness
+- Treat the game's tile/metatile tables, collision/action bytes, sprite-piece data, animation indices, palette/VRAM state, room state, and decompilation labels as separate evidence sources. Do not substitute inferred visual appearance for the game's actual collision or action semantics.
+- Use tiles and reusable multi-tile templates as the primary reconstruction units where the reassessment specifies them. Keep tile identity keyed by its full tileset/layer/metatile identity; do not collapse distinct tiles that merely look alike.
+- Preserve stable tile/template review identities. A correction should apply consistently to every room using that tile/template, not only to a per-run room or crop identifier.
+- The game's camera-view image match is a constraint, not proof that reconstructed geometry is correct. Add checks that can fail: supported height bounds, no floating geometry, correct collision/ground level, water/void behavior, connected structures, doorway/stair continuity, and agreement across all placements of a shared tile/template.
+- Label a measured dimension, source-backed rule, derived height, hand-authored override, heuristic classification, and unverified hypothesis distinctly. Preserve rejected methods and negative results in the reassessment log.
 
-## Development Commands
-```bash
-# Recommended full build; prompts when needed and stages dist/USA or dist/EU
-python3 build.py --usa
-python3 build.py --eur
+## 4. 3D/VR runtime constraints
+- Follow the branch's documented ordering: PC 3D first, VR second; design camera/view state for one or two views without baking desktop-only assumptions into the scene model.
+- Preserve the stated Vulkan 1.1 compatibility target and do not add ray tracing or a Vulkan 1.3-only dependency unless the plan is explicitly revised.
+- Character voxelization from orthogonal sprites is a hypothesis-driven pipeline. Test pose correspondence, silhouette registration, disconnected components, occlusion/phantom volumes, transparent/blended sprites, and fallback extrusion; do not assume East/West mirroring or frame alignment without pixel-level verification.
+- Keep room capture, offline fitting, OBJ inspection, and the future in-game renderer as separate stages. OBJ generation does not prove collision, animation, lighting, headset interaction, stereo comfort, or runtime performance.
+- Do not claim the game has an integrated 3D/VR renderer while the branch README still identifies OBJ viewing as the available output.
 
-# Slim build: binary + embedded extractor fallback, skips full asset staging
-python3 build.py --usa --slim
+## 5. Verification and performance
+- Run deterministic tool/unit tests for room parsing, tile IDs, collision/action interpretation, sprite decode, geometry constraints, mesh topology, and stable review-key behavior.
+- Rebuild the same reference rooms and object classes after changes. Preserve input hashes, commands, expected dimensions/face counts, and representative local-only renders.
+- Test the native game and renderer separately from the GBA reference behavior. Use mGBA for the latter only; it cannot validate the new 3D or VR renderer.
+- Benchmark with the same room/scene, camera, resolution, quality/LoD, runtime and build flags. Report warm-up, repetitions, median/spread, GPU/CPU and driver; do not compare to unrelated desktop glmark2 results.
+- Extend existing CI and test workflows where possible. Do not add network-dependent or ROM-dependent jobs that cannot run reproducibly from permitted fixtures.
 
-# Direct incremental build
-xmake f -y --game_version=USA
-xmake build -y tmc_pc
-
-# Useful feature builds
-xmake f -y --game_version=USA --gpu_renderer=y
-xmake f -y --pc_sanitize=y
-xmake f -y --widescreen_width=384
-
-# Asset/tool targets
-xmake build -y asset_extractor
-xmake extract_assets
-xmake convert_assets
-xmake build_assets
-
-# Run staged binary
-cd dist/USA && ./tmc_pc
-
-# Headless/smoke run pattern
-TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --no-audio
-```
-
-## Code Conventions & Common Patterns
-- Core engine code is C; port/UI/renderer integration is C++17. Keep the C/C++ boundary explicit with `extern "C"` where needed.
-- Preserve GBA behavior. PC-only fixes should be narrowly scoped and usually guarded with `#ifdef PC_PORT` or port-layer indirection.
-- Prefer fixed-size pools, stack/static buffers, and existing globals over heap allocation in frame/render/update paths.
-- Use existing GBA-style types and packed/layout-sensitive structs. Be careful with bitfields, pointer sizes, alignment, and save/ROM data layouts.
-- Positions and velocities commonly use fixed-point/Q formats; avoid replacing them with floats unless the existing subsystem already does.
-- Entity lifecycle and lists are centralized in `src/entity.c`; do not bypass pool/list helpers.
-- Runtime settings go through `port/port_runtime_config.*` and persist to `config.json`.
-- Logging is mostly `fprintf(stderr, "[tag] ...")`; keep frame-spam conditional or throttled.
-- Rendering changes must respect pitch, visible width, widescreen toggles, SDL state churn, and zero-allocation frame loops.
-
-## Important Files
-- `src/main.c` — `AgbMain()` and core task loop.
-- `port/port_main.c` — native process entry and SDL/bootstrap flow.
-- `port/port_ppu.cpp` — PPU presentation, scale/filter/aspect handling.
-- `port/port_gpu_renderer.cpp` / `.h` — optional SDL_GPU presentation path.
-- `port/ppu/src/mode1.c`, `mode2.c` — primary GBA renderer paths.
-- `port/port_runtime_config.cpp` / `.h` — config defaults, input bindings, renderer/upscale/runtime options.
-- `port/port_rom.c` — ROM loading, SHA1/region handling, ROM-derived data setup.
-- `port/port_asset_loader.cpp` — runtime asset lookup and fallback behavior.
-- `port/port_audio.c`, `src/sound.c` — PC audio backend and original sound engine integration.
-- `port/port_imgui_menu.cpp`, `port/port_debug_menu.cpp` — F8 menus and debug tooling.
-- `xmake.lua` — primary build graph, options, packages.
-- `build.py` — user-facing build orchestrator.
-- `README.md`, `INSTALL.md`, `CHANGELOG.md` — user setup, build notes, release context.
-
-## Runtime/Tooling Preferences
-- Primary build system: **xmake 2.7.0+**. Use `build.py` for full user-style builds and direct `xmake build -y tmc_pc` for focused incremental checks.
-- Required native deps vary by platform; common deps include `git`, SDL3, libpng, fmt, and nlohmann-json. xmake vendors several packages.
-- Python 3 drives `build.py` and helper generators such as `tools/generate_sounds_embed.py`.
-- CMake is used for tools (`tools/CMakeLists.txt`), not as the main project build entry.
-- Supported staged runtime expects `dist/USA/` or `dist/EU/` with `tmc_pc`, `baserom.gba`, `assets/`, and `sounds.json` unless using slim/self-extract mode.
-- Config and saves are runtime-local: `config.json`, `tmc.sav`, optional save profiles.
-
-## Testing & QA
-- There is currently **no formal unit-test target**; `xmake test` is not valid for this project.
-- Minimum verification for code changes: `xmake build -y tmc_pc` plus a smoke run that reaches `Port layer initialized. Entering AgbMain...`.
-- Full packaging verification: `python3 build.py --usa` or `python3 build.py --eur` when ROM/assets/package behavior is affected.
-- Useful smoke env: `TMC_AUTOPLAY=1`, `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`, and `--no-audio` for headless launch checks.
-- Renderer/PPU changes should test the relevant backend and scale path: software SDL_Renderer, SDL_GPU when enabled, nearest/internal-scale/xBRZ as applicable.
-- Manual QA tools: F8 debug menu, F9 bug report capture, F5/F6 quicksave/load, F7 TTS toggle, F12 upscaler cycle.
-- CI builds a multi-platform matrix via `.github/workflows/_build.yaml`; Linux release checks SDL3 audio backends (`alsa`, `pulseaudio`, `pipewire`).
-- `tools/ppu_bench.c` is a manual PPU (`port/ppu/`) benchmark/parity helper, not a CI test.
+## 6. Upstream and living guidance
+- Preserve the exact Project Picori baseline and review upstream game-code changes before porting them. A source change may alter room layouts, sprite tables, metatile identity, or collision semantics and invalidate derived reconstruction assumptions.
+- Preserve attribution for adapted capture/fitting code and third-party libraries.
+- Update the plan/progress/handoff and this AGENTS.md when verified reconstruction rules, asset policies, dependency pins, test tools, or renderer scope change. Remove obsolete pixel-based assumptions when the tile/template method supersedes them.
