@@ -36,6 +36,13 @@ splice(interpreter.c "    if (cpu.interruptPending && !cpu.isBranchDelaySlot) {"
     "    if (cpu.interruptPending && !cpu.isBranchDelaySlot && !mmuInterruptsHeld()) {")
 splice(interpreter.c "    // TODO: Check alignment\n    u16 instr = readMemory2Quick(cpu.reg.PC);"
     "    if (mmuWindowActive) {\n      if (cpu.reg.PC == 0x80020070 && mmuSyscall()) continue;\n      mmuInstrPC = cpu.reg.PC;\n      mmuInSlot = cpu.branchDelayDone;\n      if (setjmp(mmuFaultJmp)) { mmuRaiseMiss(); continue; }\n    }\n    // TODO: Check alignment\n    u16 instr = readMemory2Quick(cpu.reg.PC);")
+
+# Stop executing guest instructions as soon as the test-only done port is
+# written. The headless GUI checks mmuDone between frames, but one frame
+# contains many 2048-instruction batches; without this guard the guest can
+# continue executing after completion and touch the write-only port again.
+splice(interpreter.c "  for (int i = 0; i < interationsToRun; i++) {\n    iterations++;"
+    "  for (int i = 0; i < interationsToRun; i++) {\n    if (mmuWindowActive && mmuDone) return;\n    iterations++;")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tlb_append.c.in" TLB_APPEND)
 file(APPEND "${EMU_SRC}/hardware/tlb/tlb.c" "${TLB_APPEND}")
 set(CASIO_EMU_SOURCE "${CMAKE_BINARY_DIR}/emu")
