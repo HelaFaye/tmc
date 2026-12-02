@@ -481,12 +481,19 @@ pinning the common baseline. The cache remains 352 parity-correct frames
 set and demand reserve sizing still need to be recomputed from accepted
 manifests. Physical calculator validation remains mandatory.
 
-The mGBA measurement path uses a source-pinned interpreter/data-read
+The mGBA measurement path uses a source-pinned cartridge data-read
 instrumentation patch, a deterministic BK2 frame runner, saturating 4 KiB
 page and exact-address counters, and encrypted savestate/counter checkpoints.
-It measures which pages and addresses the original Japanese ROM actually
-reads, supporting later prefetch, retention and PCPK layout work. The mGBA
-reference does not execute this repository's native PC or fx-CG50 port.
+Schema v2 excludes ARM/Thumb opcode fetches and counts cartridge data-read
+starts in GBALoad8/16/32, including DMA when it follows those handlers. It
+profiles original Japanese-ROM data demand, not the native port's instruction
+stream.
+
+The same normalized BK2 stream can drive the native PC port through
+TMC_TAS_INPUT_FILE, injected immediately before ReadKeyInput(). Pair it with
+TMC_ROM_TOUCH_LOG to capture native first-touch page coverage. That logger
+does not count every access or exact addresses. The mGBA reference does not
+execute this repository's native PC or fx-CG50 port.
 
 The two supplied TASVideos files are opening segments only:
 - improved file 637852173689250849: 18,653 frames;
@@ -507,10 +514,13 @@ default master branch. Repository configuration requires ASSETS_REPO,
 ASSETS_TOKEN and TAS_CHECKPOINT_KEY.
 
 The broader testing plan separates:
-1. mGBA original-ROM reference execution and page/address frequency capture;
-2. replay of identical normalized inputs in the native TMC port harness with
-   functional/game-state comparisons;
+1. mGBA original-ROM data-read frequency and exact-address profile;
+2. native TMC PC-port replay with first-touch page coverage and functional
+   milestone comparison;
 3. physical fx-CG50 lazy-pager validation.
+
+The native input feeder is implemented, but native replay and its
+mGBA-comparison workflow have not yet been run in CI.
 
 The mGBA tooling build, split-run determinism test, interrupted Actions resume,
 native TMC replay comparison, full 100% movie run and physical calculator test

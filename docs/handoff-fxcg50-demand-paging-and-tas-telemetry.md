@@ -3,7 +3,7 @@
 **Date:** 2026-12-02  
 **Repository:** `HelaFaye/tmc`  
 **Working branch:** `wip/fxcg-pak-read-stress-isolation`  
-**Branch head at handoff:** `8c68f4b4147918e2dbf01c213aabd3713c8cf004`  
+**Branch head at handoff:** `28076688f1b94531ce2734a680af2334138b85a1`  
 **Draft PR:** [#1 — fx-CG50: demand-page ROM data with a CLOCK cache](https://github.com/HelaFaye/tmc/pull/1)
 
 This handoff records the current implementation, hardware evidence, outstanding risks, and the next engineering phases. It deliberately distinguishes what is implemented from what is only designed.
@@ -134,13 +134,13 @@ serialize only nonzero addresses. There is no event trace, timestamp or
 per-access disk write. Cartridge mirror aliases normalize to one physical ROM
 offset.
 
-The patch records the ARM/Thumb opcode actually consumed from prefetch[0],
-rather than the next prefetch address. It also records ROM data loads through
-GBALoad8/16/32 and ordinary DMA reads through those functions. The runner
-disables mGBA idle-loop analysis because its speculative ROM lookahead would
-otherwise pollute the access counters. Instruction and data reads currently
-share one exact-address table and are not separately classified. Counts are
-logical emulated read-starts, not physical GBA bus micro-operations.
+The mGBA counter patch is now schema v2 and records **cartridge data reads
+only** through GBALoad8/16/32; ARM/Thumb instruction fetches are excluded.
+DMA data reads are included when routed through those load handlers. The
+runner disables mGBA idle-loop analysis so speculative ROM lookahead does not
+pollute the profile. Counts are logical emulated memory-read starts, not
+physical GBA bus micro-operations. The v2 runner rejects v1 checkpoints
+created under the former mixed instruction/data semantics.
 
 **D1 calculator residency faults.** Fxcg_RomServiceFault runs on a TLB miss
 for a nonresident page. A resident page can be read many times without
@@ -187,11 +187,12 @@ clip as full-game coverage.
   payloads plus non-sensitive continuation metadata.
 - .github/workflows/mgba-jp-100tas-continuation.yml: workflow_run supervisor
   that starts the next TAS job on a fresh runner.
+- port/port_bios.c::Port_TasReplay_Apply and src/main.c: native PC-port feeder
+  for normalized BK2 masks, guarded out of the fx-CG50 build.
 
-The instrumentation patch corrects the opcode address to the instruction
-consumed by the interpreter and excludes mGBA idle-loop speculative lookahead
-from the counts. The self-test checks alias normalization, SRAM exclusion,
-page/address totals and export/import round-tripping.
+The instrumentation patch excludes opcode fetches from the v2 data profile.
+The self-test checks the TMGAST02 magic/version, alias normalization, SRAM
+exclusion, page/address totals and export/import round-tripping.
 
 ### Automatic interruption and resume
 
@@ -226,12 +227,14 @@ Required repository configuration:
 
 ### What the mGBA run does not prove
 
-The BK2 runner executes the original Japanese ROM in mGBA. It does not run
-the TMC decompilation's native PC port or fx-CG50 build. Consequently, this
-reference run alone is not a thorough port test. The same normalized input
-must also be replayed in the native TMC port test build and functional/game
-state milestones compared with the mGBA reference. Physical fx-CG50
-validation of the lazy pager remains a separate hardware gate.
+The BK2 runner executes the original Japanese ROM in mGBA, not the TMC
+native PC port or fx-CG50 build. The normalized input now has a native PC
+replay seam: set TMC_TAS_INPUT_FILE=inputs.bin to feed the same button masks
+immediately before ReadKeyInput(). Combine with TMC_ROM_TOUCH_LOG to capture
+native page first-touch coverage. This is not an exact native-address or
+per-read frequency counter; functional/game-state milestone comparison in
+CI remains outstanding. Physical fx-CG50 lazy-pager validation is a separate
+hardware gate.
 
 ### Required next verification
 
@@ -248,9 +251,9 @@ validation of the lazy pager remains a separate hardware gate.
    parent-checkpoint fallback case.
 5. Obtain a genuinely verified Japanese 100% BK2 and private manifest for
    whole-game coverage and full-run access statistics.
-6. Replay the same inputs in the native TMC port test harness and compare
-   functional/game-state checkpoints with mGBA; then validate the lazy D1
-   pager on the physical calculator.
+6. Run the native PC port with TMC_TAS_INPUT_FILE and TMC_ROM_TOUCH_LOG;
+   compare boot/gameplay milestones and first-touch page coverage with the
+   mGBA run. Then validate the lazy D1 pager on the physical calculator.
 7. Use accepted access statistics to evaluate read-ahead, retention,
    room clustering and PCPK page ordering. Do not change layout until
    candidates round-trip and benchmark correctly.

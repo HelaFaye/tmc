@@ -15,6 +15,30 @@ with every step that changes what is known.
 | 2. Launcher and ESP32 preloading | Link library and preload simulation done (fxLauncher `lib/cglink`); firmware and launcher not started, deliberately deferred until Phase 1 is playable |
 | 3-6 | Not started |
 
+### 2026-12-02: TAS measurement and native replay implementation
+
+The mGBA statistics format is now v2 and measures original GBA cartridge
+**data reads only**. The pinned patch no longer instruments ARM/Thumb opcode
+fetches. The runner's progress format and stats-schema check were advanced,
+so v1 mixed instruction/data checkpoints cannot be reused as data-only
+profiles. The BK2 input manifest records these read semantics.
+
+A native PC-port replay feeder was added at the main loop's ReadKeyInput()
+boundary. It consumes the same normalized little-endian uint16 key masks
+from TMC_TAS_INPUT_FILE and rejects malformed streams or conflicting
+TMC_TEST_INPUT. The native replay can use TMC_ROM_TOUCH_LOG to record
+first-touch page coverage; this logger is not a total frequency or
+exact-address counter. The feeder is compiled out of TMC_EMBEDDED/fx-CG50
+builds.
+
+The TASVideos files remain opening-segment fixtures (18,653 and 19,043
+frames), not 100% movies. The tooling and native replay path are implemented,
+but the private Japanese ROM has not yet been run in mGBA or the native port
+in this session. Native-vs-mGBA comparison, full 100% route, split-run
+determinism, interrupted-job restoration and physical calculator tests
+remain verification gates. Automatic continuation requires both TAS
+workflow files to be present on the default master branch.
+
 ### 2026-12-02: on-demand ROM paging
 
 The physical calculator passed the synthetic D1 pager probe (all eight

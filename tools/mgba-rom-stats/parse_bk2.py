@@ -266,7 +266,8 @@ def parse_movie(
         "author": manifest["author"],
         "source_url": manifest["source_url"],
         "sync_settings_sha256": sync_sha256,
-        "rom_stats_address_semantics": "one count per actual GBA ROM read start address",
+        "rom_stats_schema": 2,
+        "rom_stats_address_semantics": "one count per actual GBA cartridge data-read start address; instruction fetches excluded; DMA data reads included when routed through GBALoad*.",
     }
     return masks, metadata
 
