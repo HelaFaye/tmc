@@ -134,6 +134,10 @@ bool Fxcg_RomOpenPak(const char* path) {
     return true;
 }
 
+extern void Fxcg_BootLog(const char* fmt, ...) __attribute__((weak));
+#define BOOTLOG(...) (Fxcg_BootLog ? Fxcg_BootLog(__VA_ARGS__) : (void)0)
+static unsigned sTraceReads; /* nonzero: log each step of ReadPage */
+
 /* Fill `out` with ROM page `page`. */
 static bool ReadPage(uint32_t page, uint8_t* out) {
 #ifdef FXCG_ROM_SYNTHETIC
@@ -150,13 +154,24 @@ static bool ReadPage(uint32_t page, uint8_t* out) {
         return Fail(sErrorBuf);
     }
     uint16_t stored = sStored[slot];
-    if (fseek(sPak, (long)(sDataStart + sOffset[slot]), SEEK_SET) != 0 ||
-        fread(sPacked, 1, stored, sPak) != stored)
+    long pos = (long)(sDataStart + sOffset[slot]);
+    if (sTraceReads)
+        BOOTLOG("read page %u slot %u pos %ld size %u -> %08X: seek", (unsigned)page, (unsigned)slot, pos,
+                (unsigned)stored, (unsigned)(uintptr_t)out);
+    if (fseek(sPak, pos, SEEK_SET) != 0)
+        return Fail("Seeking in Picori.pak failed.");
+    if (sTraceReads)
+        BOOTLOG("  fread");
+    if (fread(sPacked, 1, stored, sPak) != stored)
         return Fail("Reading Picori.pak failed.");
+    if (sTraceReads)
+        BOOTLOG("  inflate");
     if (stored == PAGE_SIZE)
         memcpy(out, sPacked, PAGE_SIZE);
     else if (cglink_inflate(sPacked, stored, out, PAGE_SIZE) != (long)PAGE_SIZE)
         return Fail("A page in Picori.pak does not decompress.");
+    if (sTraceReads)
+        BOOTLOG("  ok");
     return true;
 #endif
 }
@@ -300,9 +315,6 @@ void Fxcg_RomServiceFault(void) {
     }
 }
 
-extern void Fxcg_BootLog(const char* fmt, ...) __attribute__((weak));
-#define BOOTLOG(...) (Fxcg_BootLog ? Fxcg_BootLog(__VA_ARGS__) : (void)0)
-
 bool Fxcg_RomInitWith(unsigned frames) {
     ResetCache();
     if (frames && frames <= FXCG_ROM_FRAMES)
@@ -327,12 +339,14 @@ bool Fxcg_RomInitWith(unsigned frames) {
             }
         if (page == ROM_PAGES || pinned[page & 1] >= pinLimit)
             continue;
+        sTraceReads = (pinned[0] + pinned[1]) >= 60 && (pinned[0] + pinned[1]) < 130;
         if (!Fxcg_RomFetch(page, true))
             return false;
         pinned[page & 1]++;
         if ((pinned[0] + pinned[1]) % 32 == 1)
             BOOTLOG("rom: pinned %u pages (last %u)", pinned[0] + pinned[1], (unsigned)page);
     }
+    sTraceReads = 0;
     BOOTLOG("rom: baseline done, pinned %u+%u", pinned[0], pinned[1]);
 #endif
     gRomData = (unsigned char*)(uintptr_t)FXCG_ROM_WINDOW;
