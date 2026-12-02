@@ -474,6 +474,10 @@ static uint32_t read_le32(const uint8_t* p) {
 
 static bool test_load_multiple_counter(void) {
 	const size_t test_rom_size = 0x1000;
+	if (!tmcMGbaRomStatsEnable()) {
+		fprintf(stderr, "GBALoadMultiple test: could not allocate ROM counters\n");
+		return false;
+	}
 	struct mCore* core = mCoreCreate(mPLATFORM_GBA);
 	if (!core || !core->init(core)) {
 		if (core) free(core);
@@ -481,15 +485,20 @@ static bool test_load_multiple_counter(void) {
 		return false;
 	}
 
+	mCoreInitConfig(core, "tmc-romstats-self-test");
+	mCoreLoadConfig(core);
 	struct GBA* gba = (struct GBA*) core->board;
 	if (!gba || !gba->cpu) {
 		fprintf(stderr, "GBALoadMultiple test: GBA board or ARM CPU is unavailable\n");
+		mCoreConfigDeinit(&core->config);
 		core->deinit(core);
 		return false;
 	}
-	gba->memory.rom = anonymousMemoryMap(test_rom_size);
+	/* GBADestroy/GBAUnloadROM releases ROM mappings using GBA_SIZE_ROM0. */
+	gba->memory.rom = anonymousMemoryMap(GBA_SIZE_ROM0);
 	if (!gba->memory.rom) {
-		fprintf(stderr, "GBALoadMultiple test: could not allocate synthetic ROM\n");
+		fprintf(stderr, "GBALoadMultiple test: could not allocate synthetic ROM mapping\n");
+		mCoreConfigDeinit(&core->config);
 		core->deinit(core);
 		return false;
 	}
@@ -505,7 +514,8 @@ static bool test_load_multiple_counter(void) {
 	GBALoadMultiple(gba->cpu, GBA_BASE_ROM0 + 0x100, register_mask, LSM_IA, NULL);
 
 	const size_t stats_size = tmcMGbaRomStatsExport(NULL, 0);
-	uint8_t* stats = malloc(stats_size);
+	const size_t expected_stats_size = 40u + 4096u * 4u + 3u * 8u;
+	uint8_t* stats = stats_size == expected_stats_size ? malloc(stats_size) : NULL;
 	bool ok = stats && tmcMGbaRomStatsExport(stats, stats_size) == stats_size &&
 	          tmcMGbaRomStatsTotalReads() == 3 &&
 	          gba->cpu->gprs[0] == (int32_t) UINT32_C(0x11223344) &&
@@ -519,6 +529,7 @@ static bool test_load_multiple_counter(void) {
 	          read_le32(stats + 40 + 4096u * 4u + 16u) == 0x108u &&
 	          read_le32(stats + 40 + 4096u * 4u + 20u) == 1;
 	free(stats);
+	mCoreConfigDeinit(&core->config);
 	core->deinit(core);
 	if (!ok) {
 		fprintf(stderr, "GBALoadMultiple test: expected three counted ROM words at 0x100, 0x104 and 0x108\n");
