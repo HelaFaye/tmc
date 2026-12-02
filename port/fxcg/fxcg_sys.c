@@ -40,6 +40,30 @@ void Fxcg_Update(void) {
     dupdate();
 }
 
+#include <stdarg.h>
+#include <stdio.h>
+void Fxcg_BootLog(const char* fmt, ...) {
+#ifdef TMC_FXCG_BOOTLOG
+    char line[160];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(line, sizeof(line) - 1, fmt, ap);
+    va_end(ap);
+    if (n < 0)
+        return;
+    if (n > (int)sizeof(line) - 2)
+        n = sizeof(line) - 2;
+    line[n++] = '\n';
+    FILE* f = fopen("/PICORI.LOG", "a");
+    if (f) {
+        fwrite(line, 1, (size_t)n, f);
+        fclose(f);
+    }
+#else
+    (void)fmt;
+#endif
+}
+
 bool Fxcg_RenderFrame(void) {
     return true;
 }

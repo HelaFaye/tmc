@@ -292,15 +292,21 @@ void Fxcg_RomServiceFault(void) {
     }
 }
 
+extern void Fxcg_BootLog(const char* fmt, ...) __attribute__((weak));
+#define BOOTLOG(...) (Fxcg_BootLog ? Fxcg_BootLog(__VA_ARGS__) : (void)0)
+
 bool Fxcg_RomInitWith(unsigned frames) {
     ResetCache();
     if (frames && frames <= FXCG_ROM_FRAMES)
         sFrameLimit = frames & ~1u;
+    BOOTLOG("rom: frames=%u at %08X", sFrameLimit, (unsigned)(uintptr_t)sFrames);
     if (!InstallP2())
         return false;
+    BOOTLOG("rom: P2 helper at %08X", (unsigned)(uintptr_t)sP2Inval);
 #ifndef FXCG_ROM_SYNTHETIC
     if (!Fxcg_RomOpenPak(FXCG_ROM_PAK))
         return false;
+    BOOTLOG("rom: pak open, rom=%u bytes, baseline=%u", (unsigned)sRomSize, (unsigned)sBaselineCount);
     /* Every room needs the baseline: load it now and keep it, leaving at
      * least a quarter of each parity's frames free for room pages. */
     unsigned pinned[2] = { 0, 0 }, pinLimit = (sFrameLimit / 2) * 3 / 4;
@@ -316,7 +322,10 @@ bool Fxcg_RomInitWith(unsigned frames) {
         if (!Fxcg_RomFetch(page, true))
             return false;
         pinned[page & 1]++;
+        if ((pinned[0] + pinned[1]) % 32 == 1)
+            BOOTLOG("rom: pinned %u pages (last %u)", pinned[0] + pinned[1], (unsigned)page);
     }
+    BOOTLOG("rom: baseline done, pinned %u+%u", pinned[0], pinned[1]);
 #endif
     gRomData = (unsigned char*)(uintptr_t)FXCG_ROM_WINDOW;
     gRomSize = sRomSize;

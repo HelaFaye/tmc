@@ -31,6 +31,7 @@ option(TMC_FXCG_D1_MAP_PROBE
     "Build hardware-only D1 alias proof using the OS 4 KiB mapper" OFF)
 option(TMC_FXCG_COLD_DATA_TLB_MISS_PROBE
     "Build a hardware-only controlled cold data-TLB miss/refill probe" OFF)
+option(TMC_FXCG_BOOTLOG "Picori writes /PICORI.LOG at start-up steps (diagnostic)" OFF)
 option(TMC_FXCG_D1_PAGER
     "Build Picori with the D1 ROM window (TLB-miss pager reading Picori.pak); default stays fail-closed" OFF)
 option(TMC_FXCG_D1_PAGER_PROBE
@@ -120,6 +121,9 @@ if(TMC_FXCG_PPU_BENCH)
 endif()
 if(TMC_FXCG_D1_PAGER)
     target_compile_definitions(picori PRIVATE TMC_FXCG_D1_PAGER=1)
+endif()
+if(TMC_FXCG_BOOTLOG)
+    target_compile_definitions(picori PRIVATE TMC_FXCG_BOOTLOG=1)
     target_include_directories(picori PRIVATE ${CGLINK_DIR}/include)
 endif()
 target_include_directories(picori PRIVATE

@@ -99,6 +99,22 @@ static void Present(void) {
 
 /* The game calls this once per frame. */
 void VBlankIntrWait(void) {
+#ifdef TMC_FXCG_BOOTLOG
+    {
+        static unsigned sFrames;
+        sFrames++;
+        if (sFrames <= 3 || sFrames == 10 || sFrames == 60 || sFrames == 300 || sFrames % 1800 == 0) {
+#ifdef TMC_FXCG_D1_PAGER
+            FxcgRomStats st;
+            Fxcg_RomGetStats(&st);
+            Fxcg_BootLog("frame %u fetches=%u evictions=%u upcalls=%u", sFrames, (unsigned)st.fetches,
+                         (unsigned)st.evictions, (unsigned)st.upcalls);
+#else
+            Fxcg_BootLog("frame %u", sFrames);
+#endif
+        }
+    }
+#endif
     *(vu16*)(gIoMem + REG_OFFSET_KEYINPUT) = (u16)(0x03FF & ~Fxcg_ReadButtons());
     if (Fxcg_RenderFrame())
         Present();
@@ -112,18 +128,25 @@ void VBlankIntrWait(void) {
 extern char rxbss[], sxbss[];
 
 int Fxcg_GameMain(void) {
+    Fxcg_BootLog("== PICORI BOOT LOG ==");
     memset(rxbss, 0, (size_t)sxbss);
+    Fxcg_BootLog("bss cleared (%u bytes at %08X)", (unsigned)(size_t)sxbss, (unsigned)(uintptr_t)rxbss);
     InitScaler();
+    Fxcg_BootLog("scaler ready");
     if (!Fxcg_RomInit()) {
+        Fxcg_BootLog("ROM init FAILED: %s", Fxcg_RomError());
         Fxcg_ShowMessage("Picori: cannot open the ROM pages.", Fxcg_RomError());
         return 1;
     }
+    Fxcg_BootLog("ROM window ready");
     Port_LoadRom(NULL);
+    Fxcg_BootLog("Port_LoadRom done");
 #ifdef TMC_FXCG_PPU_BENCH
     /* Reserve libprof's TMU before the VBlank timer requests one. */
     FxcgPpuBench_Init();
 #endif
     Fxcg_StartVBlank();
+    Fxcg_BootLog("timer started, entering AgbMain");
     AgbMain();
 #ifdef TMC_FXCG_PPU_BENCH
     FxcgPpuBench_Quit();
