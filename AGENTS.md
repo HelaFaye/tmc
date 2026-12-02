@@ -10,7 +10,7 @@ Project Picori is a native PC port of **The Legend of Zelda: The Minish Cap**. I
 - Entity system: fixed pool, max 72 entities, kinds include player, enemies, projectiles, objects, NPCs, player items, and managers. See `include/entity.h`, `src/entity.c`.
 - Rendering: GBA VRAM/OAM/palettes -> `port/ppu/src/mode*.c` -> `port/port_ppu.cpp` -> SDL_Renderer or optional SDL_GPU (`port/port_gpu_renderer.cpp`).
 - Assets: ROM -> `asset_extractor`/asset pipeline -> `assets/` or `dist/<version>/assets/`; runtime fallback can self-extract in slim builds.
-- PPU changes: the software PPU is vendored in-tree at `port/ppu/` — edit it directly and guard with `tools/ppu_parity_check.sh` (byte-exact render parity gate). No submodule, no patches.
+- PPU changes: the software PPU is vendored in-tree at `port/ppu/` — edit it directly and guard with `tools/ppu_parity_check.sh` (byte-exact render parity gate). It is not a submodule; preserve upstream provenance and license notes in `port/ppu/README.md`.
 
 ## Key Directories
 - `src/` — decompiled game logic: tasks, entities, enemies, objects, NPCs, UI, rooms, scripts, sound.
@@ -72,13 +72,13 @@ TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --n
 - `port/port_main.c` — native process entry and SDL/bootstrap flow.
 - `port/port_ppu.cpp` — PPU presentation, scale/filter/aspect handling.
 - `port/port_gpu_renderer.cpp` / `.h` — optional SDL_GPU presentation path.
-- `port/ppu/src/mode1.c`, `mode2.c` — primary GBA renderer paths.
+- `port/ppu/src/mode1.c` — primary software PPU implementation; the former mode-2 affine path is consolidated into this file (see `port/ppu/README.md`).
 - `port/port_runtime_config.cpp` / `.h` — config defaults, input bindings, renderer/upscale/runtime options.
 - `port/port_rom.c` — ROM loading, SHA1/region handling, ROM-derived data setup.
 - `port/port_asset_loader.cpp` — runtime asset lookup and fallback behavior.
 - `port/port_audio.c`, `src/sound.c` — PC audio backend and original sound engine integration.
 - `port/port_imgui_menu.cpp`, `port/port_debug_menu.cpp` — F8 menus and debug tooling.
-- `xmake.lua` — primary build graph, options, packages, submodule patch rules.
+- `xmake.lua` — primary build graph, options, packages, submodule/dependency declarations, and target configuration. The PPU is vendored directly under `port/ppu/`, not maintained as a submodule patch.
 - `build.py` — user-facing build orchestrator.
 - `README.md`, `INSTALL.md`, `CHANGELOG.md` — user setup, build notes, release context.
 
@@ -97,13 +97,13 @@ TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --n
 - Useful smoke env: `TMC_AUTOPLAY=1`, `SDL_VIDEODRIVER=dummy`, `SDL_AUDIODRIVER=dummy`, and `--no-audio` for headless launch checks.
 - Renderer/PPU changes should test the relevant backend and scale path: software SDL_Renderer, SDL_GPU when enabled, nearest/internal-scale/xBRZ as applicable.
 - Manual QA tools: F8 debug menu, F9 bug report capture, F5/F6 quicksave/load, F7 TTS toggle, F12 upscaler cycle.
-- CI builds a multi-platform matrix via `.github/workflows/_build.yaml`; Linux release checks SDL3 audio backends (`alsa`, `pulseaudio`, `pipewire`).
+- CI is triggered by `.github/workflows/ci.yaml` and delegates its native platform matrix to the reusable `.github/workflows/_build.yaml`; release-specific packaging is defined separately. Check the workflows before changing CI so new checks extend existing matrix/jobs instead of duplicating them. Linux release/build coverage includes SDL3 audio backends (`alsa`, `pulseaudio`, `pipewire`).
 - `tools/ppu_bench.c` is a manual VirtuaPPU benchmark/parity helper, not a CI test.
 ## Additional session, planning, and verification discipline
 
 - Before each task, check the actual branch and worktree; this repository has active work on non-default branches. Do not assume master is the development branch or switch branches without preserving the current work.
 - Read the active `.planning/m4/PLAN.md` and `.planning/m4/FINDINGS.md`, plus the relevant README and dated audit/design documents under `docs/`. Check the current branch and tree before assuming a dedicated handoff exists; create or update one only when the task is substantial or must be handed to another engineer. For substantial work, update the relevant plan and progress record during the work, then update the relevant project record and any existing handoff at the end of the session; create a concise handoff only when the work warrants transfer with exact commits, files, commands, CI runs, results, and next steps.
-- Keep PC-port correctness, original GBA behavior, and the Casio fx-CG50 port as distinct targets. Use mGBA or another validated GBA emulator to check GBA reference behavior; use native PC builds for PC-port regressions; use a validated fx-CG50 emulator or the actual calculator for SH-4A/fxSDK behavior. Never treat one target's test as proof for another.
+- Keep native PC-port correctness and original GBA reference behavior as distinct targets. Use native builds and smoke/integration runs for the PC port; use mGBA or another validated GBA emulator for reference-game behavior. Never treat one target's test as proof for the other.
 - Preserve ROM provenance and region identity. Verify supplied ROM hashes against the supported values, keep copyrighted ROMs out of the repository and CI artifacts, and use synthetic ROM fixtures where full game data is unnecessary.
 - For rendering, audio, input, memory layout, or timing changes, add a regression test or capture when practical and compare against a known-good baseline. Keep performance claims tied to the same scene, build options, device, and repeatable measurements.
 - Make CI do the repeatable work: maintain the existing cross-platform build matrix and add targeted tests for regressions rather than relying on manual smoke tests alone. Verify the actual Actions run before calling CI green.
@@ -126,3 +126,11 @@ This fork builds on the Zelda Minish Cap decompilation and consumes third-party 
 - Extend existing GitHub Actions workflows and their matrices where possible. Add a separate workflow only for a genuinely distinct trigger, permission, schedule, or runtime requirement; do not duplicate the same build/test setup.
 - Review upstream changes regularly for the zeldaret/tmc source and material dependencies such as SDL3 and the audio/rendering components. Check actual pinned/vendored revisions before updating, preserve patches/licensing, and test both component and PC-port integration.
 - Keep this AGENTS.md current as verified project constraints, paths, commands, target coverage, dependency relationships, or recurring failures change. Update the narrowest applicable instruction file in the same workstream; remove stale or contradicted guidance and keep detailed procedures in the authoritative docs.
+
+## Common workflow requirements
+
+- Before code changes, inspect the actual implementation, active branch/worktree, remotes, relevant submodules, and existing plan/progress records. The architecture and commands above are current guidance only; verify them if the tree changes.
+- Keep CI checks integrated into the existing `ci.yaml` / `_build.yaml` and release workflow structure. Extend the reusable build matrix or existing jobs when possible; add a separate workflow only for a distinct trigger, permissions boundary, schedule, or runtime requirement.
+- Review zeldaret/tmc upstream and relevant component sources regularly. In particular, compare the exact checked-out submodule revisions and dependency pins for `libs/VirtuaAPU`, `libs/tmc-Android-Experimental`, `libs/tmc-Modern-Launcher`, SDL3, agbplay, and other material dependencies. The in-tree PPU is a separately vendored snapshot with its own provenance; do not treat it as a live submodule.
+- Preserve supported ROM hashes and region distinctions. The README currently lists USA, EU, and JP, while `build.py` documents JP as ROM/header-gated; verify the exact build path and generated JP offset header before claiming JP builds are supported in a given checkout.
+- Keep plan, progress, handoff, and evidence records aligned with actual CI and runtime results. Update this AGENTS.md when verified changes affect build commands, target support, PPU layout, dependency provenance, test coverage, or recurring failure modes.
