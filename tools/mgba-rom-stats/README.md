@@ -168,9 +168,10 @@ Required repository configuration:
 
 The mGBA runner executes the original Japanese ROM, not the TMC native PC
 port or fx-CG50 build. The normalized BK2 stream can also drive the native PC
-port by setting `TMC_TAS_INPUT_FILE=inputs.bin`. The feeder runs immediately
-before the engine's `ReadKeyInput()` poll and is compiled only for the native
-PC port. Set `TMC_ROM_TOUCH_LOG` to collect native first-touch page coverage.
+port by setting `TMC_TAS_INPUT_FILE=inputs.bin`. The feeder writes the
+active-low GBA `KEYINPUT` mask immediately before the engine's
+`ReadKeyInput()` poll, bypassing SDL input edges, and is compiled only for
+the native PC port. Set `TMC_ROM_TOUCH_LOG` to collect native first-touch page coverage.
 That mprotect logger records whether a page was touched (and its first play
 frame), not total access frequency or exact-address counts.
 

@@ -24,9 +24,10 @@ so v1 mixed instruction/data checkpoints cannot be reused as data-only
 profiles. The BK2 input manifest records these read semantics.
 
 A native PC-port replay feeder was added at the main loop's ReadKeyInput()
-boundary. It consumes the same normalized little-endian uint16 key masks
-from TMC_TAS_INPUT_FILE and rejects malformed streams or conflicting
-TMC_TEST_INPUT. The native replay can use TMC_ROM_TOUCH_LOG to record
+boundary. It consumes normalized little-endian uint16 key masks from
+TMC_TAS_INPUT_FILE, writes the active-low KEYINPUT register directly before
+the poll, and rejects malformed streams or conflicting TMC_TEST_INPUT.
+This avoids the port's deferred SDL edge cache and a one-frame input shift. The native replay can use TMC_ROM_TOUCH_LOG to record
 first-touch page coverage; this logger is not a total frequency or
 exact-address counter. The feeder is compiled out of TMC_EMBEDDED/fx-CG50
 builds.

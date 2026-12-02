@@ -128,15 +128,10 @@ void Port_TasReplay_Apply(void) {
     const uint16_t pressed =
         (uint16_t)sTasReplayBytes[sTasReplayNextFrame * 2u] |
         ((uint16_t)sTasReplayBytes[sTasReplayNextFrame * 2u + 1u] << 8);
-    static const PortInput input_map[10] = {
-        PORT_INPUT_A, PORT_INPUT_B, PORT_INPUT_SELECT, PORT_INPUT_START,
-        PORT_INPUT_RIGHT, PORT_INPUT_LEFT, PORT_INPUT_UP, PORT_INPUT_DOWN,
-        PORT_INPUT_R, PORT_INPUT_L,
-    };
-    for (unsigned bit = 0; bit < 10; ++bit) {
-        if (pressed & (1u << bit))
-            Port_Config_TestForceEdge(input_map[bit]);
-    }
+    /* Bypass SDL's deferred edge cache and stamp the active-low GBA KEYINPUT
+     * register consumed by ReadKeyInput() immediately after this call. */
+    *(volatile uint16_t*)(gIoMem + REG_OFFSET_KEYINPUT) =
+        (uint16_t)(0x03FFu & (uint16_t)~pressed);
     ++sTasReplayNextFrame;
 }
 #endif

@@ -490,7 +490,8 @@ profiles original Japanese-ROM data demand, not the native port's instruction
 stream.
 
 The same normalized BK2 stream can drive the native PC port through
-TMC_TAS_INPUT_FILE, injected immediately before ReadKeyInput(). Pair it with
+TMC_TAS_INPUT_FILE, written as an active-low KEYINPUT mask immediately before
+ReadKeyInput(). Pair it with
 TMC_ROM_TOUCH_LOG to capture native first-touch page coverage. That logger
 does not count every access or exact addresses. The mGBA reference does not
 execute this repository's native PC or fx-CG50 port.

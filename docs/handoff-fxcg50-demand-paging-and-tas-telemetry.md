@@ -229,9 +229,10 @@ Required repository configuration:
 
 The BK2 runner executes the original Japanese ROM in mGBA, not the TMC
 native PC port or fx-CG50 build. The normalized input now has a native PC
-replay seam: set TMC_TAS_INPUT_FILE=inputs.bin to feed the same button masks
-immediately before ReadKeyInput(). Combine with TMC_ROM_TOUCH_LOG to capture
-native page first-touch coverage. This is not an exact native-address or
+replay seam: set TMC_TAS_INPUT_FILE=inputs.bin to write the active-low
+KEYINPUT mask immediately before ReadKeyInput(), bypassing the deferred SDL
+edge cache. Combine with TMC_ROM_TOUCH_LOG to capture native page first-touch
+coverage. This is not an exact native-address or
 per-read frequency counter; functional/game-state milestone comparison in
 CI remains outstanding. Physical fx-CG50 lazy-pager validation is a separate
 hardware gate.
