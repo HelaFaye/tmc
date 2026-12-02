@@ -8,7 +8,7 @@ with every step that changes what is known.
 
 ### 2026-12-02: catch-up from the last implementation commit
 
-The last implementation/test commit is `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. The current PR head is `3b48446c22b77b54b423022dd1bd1027c96925c2`. Comparing those revisions shows nine documentation-only commits touching only this progress log and the engineering handoff; no implementation source, assembly, tests, or workflow files changed after the implementation baseline.
+The last implementation/test commit is `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. At the start of this catch-up the PR head was `3b48446c22b77b54b423022dd1bd1027c96925c2`; comparing those revisions showed nine documentation-only commits touching only this progress log and the engineering handoff. This refresh is documentation-only as well; no implementation source, assembly, tests, or workflow files changed after the implementation baseline.
 
 Current-head verification:
 
@@ -18,7 +18,7 @@ Current-head verification:
 - The PCPK emulator measurements were unchanged: `fs_reads=3607`, `fs_bytes=6391180`, `fetches=3092`, `evictions=3084`, `invalidations=3084`, `upcalls=3091`, `REGS_MISMATCH_MASK=0000`, `RESULT=PASS`. These are emulator/host measurements, not physical fx-CG50 measurements.
 - The latest emulator run reproduced `Invalid memory read at fffff004`: PC `003003f8` after the synthetic probe, and PC `003003fa` after both the PCPK and missing-pak probes. The successful paths still report `D1_EMU_DONE_CODE=0`; the expected negative path reports `1`. The warning is after the probe result and before the harness reports completion. Its exact guest instruction/source is unresolved; do not silently classify it as harmless.
 - Fresh hardware artifact [15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432) contains `D1-PAGER-PROBE.g3a`, `Picori-D1-LAZY.g3a`, and `SHA256SUMS`. I downloaded the archive and independently verified both files: probe `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; lazy gameplay add-in `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
-- Current multi-platform CI [run 46890987928](https://github.com/HelaFaye/tmc/actions/runs/46890987928) is still in progress. Android, Linux x86_64/ARM64, Windows x86_64 and macOS x86_64 are complete and successful; Windows ARM64 is still building. macOS ARM64 is cancelled by the matrix strategy. Do not record this run as complete until Windows ARM64 finishes.
+- Current multi-platform CI [run 46890987928](https://github.com/HelaFaye/tmc/actions/runs/46890987928) is complete. Android, Linux x86_64/ARM64, Windows x86_64/ARM64 and macOS x86_64 all passed. macOS ARM64 was intentionally cancelled by the matrix strategy; this explains the overall workflow conclusion `cancelled`, not a failure in a configured deliverable lane.
 
 **Next steps, in order:**
 

@@ -10,14 +10,14 @@ This handoff records the current implementation, hardware evidence, outstanding 
 
 ## Latest catch-up (2026-12-02)
 
-The last implementation/test commit remains `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. Current PR head `3b48446c22b77b54b423022dd1bd1027c96925c2` is nine commits ahead, and the compare shows only documentation changes in the progress log and this handoff—no implementation, assembly, test or workflow changes.
+The last implementation/test commit remains `77c36da8658b94ae6398a9ebd1fd0dd80db66d72`. At the start of this catch-up the PR head was `3b48446c22b77b54b423022dd1bd1027c96925c2`; the nine commits between them changed only the progress log and handoff. This refresh is documentation-only; no implementation, assembly, test or workflow changes were made.
 
 Current-head CI:
 
 - [mGBA ROM-read statistics](https://github.com/HelaFaye/tmc/actions/runs/46890987654): passed, including the synthetic `GBALoadMultiple()` counter test.
 - [Big-endian host compile/link](https://github.com/HelaFaye/tmc/actions/runs/46890987857): passed. Runtime frame comparison against the private ROM was not run.
 - [fx-CG50 emulator and hardware build](https://github.com/HelaFaye/tmc/actions/runs/46890987802): passed normal smoke, P2 SR, all eight synthetic and PCPK D1 stages, missing-pak fail-closed, host CLOCK cache regression and hardware builds.
-- [Multi-platform CI](https://github.com/HelaFaye/tmc/actions/runs/46890987928): still in progress at the latest check. Android, Linux x86_64/ARM64, Windows x86_64 and macOS x86_64 succeeded; Windows ARM64 was still building; macOS ARM64 was intentionally cancelled. Wait for the Windows ARM64 job before marking this run complete.
+- [Multi-platform CI](https://github.com/HelaFaye/tmc/actions/runs/46890987928): completed. Android, Linux x86_64/ARM64, Windows x86_64/ARM64 and macOS x86_64 succeeded. macOS ARM64 was intentionally cancelled, so GitHub reports the aggregate run as cancelled even though every configured deliverable lane passed.
 - Fresh hardware artifact: [`fxcg50-d1-pager-hardware`, artifact 15610165432](https://github.com/HelaFaye/tmc/actions/runs/46890987802/artifacts/15610165432). Independently verified binary SHA-256: `D1-PAGER-PROBE.g3a` = `fca377c5c3a4a297181f8adea01b747539db35cef0e8bae88baf8f957d2fb603`; `Picori-D1-LAZY.g3a` = `8be13800807d89d2f01642cd441f6afaef03f89cbee601cf78cf664ce2913891`.
 
 The PCPK emulator run again reported 3,607 file reads / 6,391,180 bytes, 3,092 page fetches, 3,084 evictions and invalidations, 3,091 upcalls, zero register mismatches and `RESULT=PASS`. The missing-pak negative test still rejects initialization as expected. These tests do not establish physical calculator filesystem stability.

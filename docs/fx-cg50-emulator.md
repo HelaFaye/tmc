@@ -6,12 +6,12 @@ the pinned headless `Heath123/casio-emu` interpreter. The workflow follows the
 same toolchain-container, emulator-source, framebuffer-capture and artifact
 pattern used by `HelaFaye/fxOGL`.
 
-The test currently validates the earliest safe boot milestone, not gameplay:
+The plain `Picori.g3a` smoke-test step (with the D1 pager disabled) validates the earliest safe boot milestone, not gameplay:
 
 1. Gint starts the real Picori add-in and initializes the fx-CG50 platform.
 2. Picori clears its game BSS in the measured upper-DRAM range.
-3. `Fxcg_RomInit()` rejects initialization because the D1 ROM window is still
-   deliberately unimplemented.
+3. In this default build, `Fxcg_RomInit()` rejects initialization because the
+   D1 ROM window is intentionally disabled and the build remains fail-closed.
 4. The platform renders the expected fail-closed error message. A one-pixel
    RGB565 marker is added only in the emulator-test build so the headless
    framebuffer oracle can distinguish the intended boot path from a blank
@@ -26,12 +26,15 @@ framebuffer capture exists.
 
 ## Scope and limitations
 
-This is a smoke test of the real add-in binary, Gint startup, the current BSS
-placement, display output and the intentionally safe ROM-init failure path.
-It does **not** validate the D1 TLB refill handler, the page-pak reader, the
-hardware OS 3.20.0202 MMU behavior, or game execution. The emulator is not a
-replacement for physical-calculator validation. No copyrighted ROM or page
-pak is checked out or embedded by this workflow.
+The plain no-pager smoke path validates the real add-in binary, Gint startup,
+current BSS placement, display output and intentionally safe ROM-init failure
+path. By itself it does **not** validate the D1 TLB refill handler, page-pak
+reader, hardware OS 3.20.0202 MMU behavior or game execution. The separate
+`--d1-pager` and `--fs` modes below exercise pager control flow and the PCPK
+reader against a test-only MMU/filesystem model; they still do not model the
+SH7305 caches, real OS filesystem or hardware timing. None of these emulator
+modes replaces physical-calculator validation. No copyrighted ROM or page pak
+is checked out or embedded by this workflow.
 
 ## D1 pager test (`--d1-pager`)
 
