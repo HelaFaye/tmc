@@ -46,3 +46,17 @@ This branch ports Project Picori to the Casio fx-CG50. It is a separate target f
 - Review `zeldaret/tmc` for inherited game code and the exact fxSDK/Gint and fxLauncher revisions for calculator behavior. Compare exact pins; do not blindly merge the desktop project's current branch into the calculator branch.
 - Preserve source provenance and license notices for vendored code. Upstream generic fixes when appropriate, but keep target-specific platform code and patches separable.
 - Update this guide when verified calculator architecture, build commands, probe limits, dependency pins, or hardware safety constraints change. Remove superseded rules instead of appending contradictory notes.
+
+
+## Branch-specific work focus: PCPK/BFile demand-paging read isolation
+
+This branch focuses on the fx-CG50 D1 demand pager, PCPK page reads, cache behavior, and reliable stress/probe evidence. Keep the calculator startup gate fail-closed while this work remains under investigation.
+
+- Read `docs/fx-cg50-progress.md`, `docs/handoff-fxcg50-demand-paging-and-tas-telemetry.md`, `docs/fx-cg50-d1-pager.md`, and the latest P2 probe note before changing page reads, TLB behavior, cache eviction, or probe harnesses.
+- Preserve the division of work: the TLB-miss handler must not perform file I/O or decompression. A nonresident miss transitions to the normal-context upcall; the upcall performs the aligned BFile read/decompression and records the frame before the faulting instruction retries.
+- Keep PCPK validation fail-closed: verify pak identity/index, page bounds, encoded/stored lengths, raw-versus-DEFLATE representation, decompression result, and checksums before publishing a frame. Missing, truncated, corrupt, or inconsistent pak data must not become a valid ROM page.
+- Preserve the measured RAM envelope and parity-split cache invariants. Do not silently increase frame count, change page size, merge even/odd alias classes, pin the entire baseline, or move the cache into an unverified memory region.
+- Test synthetic-page, PCPK-backed, missing-pak, corrupt-pak, cache eviction, register preservation, and boundary cases independently. A test-only Casio emulator MMU extension is not a full SH7305/OS model; its pass does not replace physical calculator validation.
+- Keep emulator diagnostics on combined stdout/stderr. A warning assertion that only sees stdout can go falsely green; any invalid-read diagnostic must remain a failure until the instruction/address path is understood.
+- Physical P2/TLB experiments are ordered, safety-sensitive probes. Follow the current handoff's exact binary allowlist and the probe note's linked-disassembly checks. Never rerun an obsolete binary that has already caused a device reset/hang.
+- Preserve raw test-run manifests, artifact SHA-256 values, exact CI run links, ROM/PCPK identity, and whether a result came from host, emulator, or physical hardware. Do not infer physical page-read performance from QEMU statistics.
