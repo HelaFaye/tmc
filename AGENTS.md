@@ -65,7 +65,7 @@ TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --n
 - Runtime settings go through `port/port_runtime_config.*` and persist to `config.json`.
 - Logging is mostly `fprintf(stderr, "[tag] ...")`; keep frame-spam conditional or throttled.
 - Rendering changes must respect pitch, visible width, widescreen toggles, SDL state churn, and zero-allocation frame loops.
-- For VirtuaPPU changes, update both the submodule working tree and the corresponding `port/patches/*.patch` entry.
+- `port/ppu/` is vendored directly in-tree in this repository (not a submodule in the inspected layout). Edit it directly and run `tools/ppu_parity_check.sh`; do not refer to submodule patch entries unless the repository layout changes and the change is documented.
 
 ## Important Files
 - `src/main.c` — `AgbMain()` and core task loop.
@@ -102,7 +102,7 @@ TMC_AUTOPLAY=1 SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./dist/USA/tmc_pc --n
 ## Additional session, planning, and verification discipline
 
 - Before each task, check the actual branch and worktree; this repository has active work on non-default branches. Do not assume master is the development branch or switch branches without preserving the current work.
-- Read the relevant current plan, progress, audit, and handoff documents under docs/ before implementation. For substantial work, update the relevant plan and progress record during the work, then update the handoff at the end of the session with exact commits, files, commands, CI runs, results, and next steps.
+- Read the relevant current plan, progress, audit, and handoff documents under docs/ before implementation. For substantial work, update the relevant plan and progress record during the work, then update the relevant project record and any existing handoff at the end of the session; create a concise handoff only when the work warrants transfer with exact commits, files, commands, CI runs, results, and next steps.
 - Keep PC-port correctness, original GBA behavior, and the Casio fx-CG50 port as distinct targets. Use mGBA or another validated GBA emulator to check GBA reference behavior; use native PC builds for PC-port regressions; use a validated fx-CG50 emulator or the actual calculator for SH-4A/fxSDK behavior. Never treat one target's test as proof for another.
 - Preserve ROM provenance and region identity. Verify supplied ROM hashes against the supported values, keep copyrighted ROMs out of the repository and CI artifacts, and use synthetic ROM fixtures where full game data is unnecessary.
 - For rendering, audio, input, memory layout, or timing changes, add a regression test or capture when practical and compare against a known-good baseline. Keep performance claims tied to the same scene, build options, device, and repeatable measurements.
@@ -117,3 +117,12 @@ This fork builds on the Zelda Minish Cap decompilation and consumes third-party 
 - Compare changes before adopting them. Prefer narrow, reproducible updates or backports over blind merges. Preserve local modifications, patch provenance, hashes, attribution, and license notices.
 - Run the upstream component's applicable tests and this repository's integration tests after updates. Keep version pins when a newer revision is not yet validated, and explain why.
 - Contribute generally useful fixes to the project that owns the defect when appropriate; link the upstream issue, PR, or commit in the local progress/handoff record.
+
+## Shared engineering rules
+
+- Read the current implementation and trace call/data flow before changing code. Inspect branch, worktree, diffs, remotes, and dependencies first; preserve existing work and do not assume the default branch is active.
+- Keep changes small, evidence-led, and regression-tested. Separate implementation, plans, hypotheses, and verified results. Record exact commands, commits, CI links, limitations, and next steps in the existing plan/progress/handoff records.
+- Verify the actual target: native PC behavior, GBA behavior in mGBA, and fx-CG50 behavior in a validated calculator emulator or on-device are distinct evidence categories. A host build does not prove SH-4A ABI, GBA gameplay correctness, hardware timing, or performance.
+- Extend existing GitHub Actions workflows and their matrices where possible. Add a separate workflow only for a genuinely distinct trigger, permission, schedule, or runtime requirement; do not duplicate the same build/test setup.
+- Review upstream changes regularly for the zeldaret/tmc source and material dependencies such as SDL3 and the audio/rendering components. Check actual pinned/vendored revisions before updating, preserve patches/licensing, and test both component and PC-port integration.
+- Keep this AGENTS.md current as verified project constraints, paths, commands, target coverage, dependency relationships, or recurring failures change. Update the narrowest applicable instruction file in the same workstream; remove stale or contradicted guidance and keep detailed procedures in the authoritative docs.
