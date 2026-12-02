@@ -120,8 +120,8 @@ size_t tmcMGbaRomStatsExport(uint8_t* destination, size_t capacity) {
 		return required;
 	}
 
-	memcpy(destination, "TMGAST01", 8);
-	_tmcRomPut32(destination + 8, 1);
+	memcpy(destination, "TMGAST02", 8);
+	_tmcRomPut32(destination + 8, 2);
 	_tmcRomPut32(destination + 12, TMC_MGBA_ROM_STATS_ROM_BYTES);
 	_tmcRomPut32(destination + 16, TMC_MGBA_ROM_STATS_PAGE_COUNT);
 	_tmcRomPut64(destination + 20, sTmcRomTotalReads);
@@ -149,8 +149,8 @@ bool tmcMGbaRomStatsImport(const uint8_t* source, size_t length) {
 	const size_t headerSize = 40;
 	const size_t pagesSize = (size_t)TMC_MGBA_ROM_STATS_PAGE_COUNT * sizeof(uint32_t);
 	if (!source || length < headerSize + pagesSize ||
-	    memcmp(source, "TMGAST01", 8) != 0 ||
-	    _tmcRomGet32(source + 8) != 1 ||
+	    memcmp(source, "TMGAST02", 8) != 0 ||
+	    _tmcRomGet32(source + 8) != 2 ||
 	    _tmcRomGet32(source + 12) != TMC_MGBA_ROM_STATS_ROM_BYTES ||
 	    _tmcRomGet32(source + 16) != TMC_MGBA_ROM_STATS_PAGE_COUNT ||
 	    !tmcMGbaRomStatsEnable()) {
@@ -268,42 +268,6 @@ def main() -> int:
         "\t\t\tvalue = ((uint8_t*) memory->rom)[address & (GBA_SIZE_ROM0 - 1)];",
     )
 
-    arm = source / "src/arm/arm.c"
-    replace_once(
-        arm,
-        "#include <mgba/internal/arm/arm.h>\n",
-        "#include <mgba/internal/arm/arm.h>\n"
-        "#ifdef TMC_MGBA_ROM_STATS\n"
-        "#include <mgba/internal/gba/romstats.h>\n"
-        "#define TMC_RECORD_INSTRUCTION(address) tmcMGbaRomStatsRecord((address))\n"
-        "#else\n"
-        "#define TMC_RECORD_INSTRUCTION(address) ((void)0)\n"
-        "#endif\n",
-    )
-    # Record the opcode consumed by this interpreter step, not the next
-    # address being prefetched. At entry PC is one instruction beyond
-    # prefetch[0], so subtract the instruction width before pipeline advance.
-    replace_once(
-        arm,
-        "static inline void ARMStep(struct ARMCore* cpu) {\n"
-        "\tuint32_t opcode = cpu->prefetch[0];\n"
-        "\tcpu->prefetch[0] = cpu->prefetch[1];",
-        "static inline void ARMStep(struct ARMCore* cpu) {\n"
-        "\tuint32_t opcode = cpu->prefetch[0];\n"
-        "\tTMC_RECORD_INSTRUCTION((uint32_t)cpu->gprs[ARM_PC] - WORD_SIZE_ARM);\n"
-        "\tcpu->prefetch[0] = cpu->prefetch[1];",
-    )
-    replace_once(
-        arm,
-        "static inline void ThumbStep(struct ARMCore* cpu) {\n"
-        "\tuint32_t opcode = cpu->prefetch[0];\n"
-        "\tcpu->prefetch[0] = cpu->prefetch[1];",
-        "static inline void ThumbStep(struct ARMCore* cpu) {\n"
-        "\tuint32_t opcode = cpu->prefetch[0];\n"
-        "\tTMC_RECORD_INSTRUCTION((uint32_t)cpu->gprs[ARM_PC] - WORD_SIZE_THUMB);\n"
-        "\tcpu->prefetch[0] = cpu->prefetch[1];",
-    )
-
     cmake = source / "CMakeLists.txt"
     cmake_prefix = chr(36) + "{"
     block = f"""
@@ -328,7 +292,7 @@ endif()
     replace_once(cmake,
         "if(BUILD_HEADLESS)\n\tadd_executable(${BINARY_NAME}-headless ",
         block + "if(BUILD_HEADLESS)\n\tadd_executable(${BINARY_NAME}-headless ")
-    print("Patched pinned mGBA source %s for TMC ROM-read counters" % actual)
+    print("Patched pinned mGBA source %s for TMC cartridge data-read counters" % actual)
     print("TMC runner source: %s" % (tmc / "tools/mgba-rom-stats"))
     return 0
 

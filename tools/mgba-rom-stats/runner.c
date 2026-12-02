@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define PROGRESS_VERSION "1"
+#define PROGRESS_VERSION "2"
 #define MAX_PATH 1024
 #define MAX_VALUE 256
 #define DEFAULT_RTC_EPOCH INT64_C(946684800)
@@ -204,7 +204,7 @@ static bool write_progress_atomic(const char* path, const struct Options* option
 	    "manifest_sha256=%s\n"
 	    "mgba_commit=%s\n"
 	    "rtc_epoch=%" PRId64 "\n"
-	    "stats_schema=1\n"
+	    "stats_schema=2\n"
 	    "state_file=%s\n"
 	    "stats_file=%s\n"
 	    "state_fnv64=%016" PRIx64 "\n"
@@ -347,7 +347,7 @@ static bool load_checkpoint(const struct Options* options, struct mCore* core,
 	int64_t checkpoint_rtc_epoch = 0;
 	if (!parse_i64(state_path, &checkpoint_rtc_epoch) ||
 	    checkpoint_rtc_epoch != options->rtc_epoch ||
-	    !identity_matches(progress_text, "stats_schema", "1")) {
+	    !identity_matches(progress_text, "stats_schema", "2")) {
 		fprintf(stderr, "Checkpoint RTC or statistics schema mismatch\n");
 		return false;
 	}
@@ -488,7 +488,9 @@ int main(int argc, char** argv) {
 		}
 		const size_t page_offset = 40;
 		const size_t address_offset = page_offset + 4096u * 4u;
-		bool counters_ok = read_le32(first + 36) == 2 &&
+		bool counters_ok = memcmp(first, "TMGAST02", 8) == 0 &&
+		                   read_le32(first + 8) == 2 &&
+		                   read_le32(first + 36) == 2 &&
 		                   read_le32(first + page_offset) == 2 &&
 		                   read_le32(first + page_offset + 4) == 1 &&
 		                   read_le32(first + address_offset) == 0 &&

@@ -5,10 +5,15 @@ mGBA GBA core. It has two goals: provide an original-ROM reference workload
 for functional testing, and collect actual ROM page/address read frequencies
 for later demand-paging, read-ahead, retention and storage-layout decisions.
 
-The statistics are cumulative counters, not an event trace:
+The statistics schema v2 contains cumulative counters, not an event trace:
 - one saturating 32-bit count per 4 KiB ROM page;
-- one saturating 32-bit count per exact ROM read-start address;
-- total ROM reads and saturation-update counts.
+- one saturating 32-bit count per exact cartridge data-read start address;
+- total cartridge data reads and saturation-update counts.
+
+Executed ARM/Thumb opcode fetches are excluded. The profile targets game-data
+demand for the 16 MiB D1 ROM window, not the original GBA instruction stream.
+The schema version is part of checkpoint identity; v1 mixed instruction/data
+checkpoints are rejected by the v2 runner.
 
 The exact-address table occupies 64 MiB in the mGBA process. Checkpoints export
 only nonzero addresses as sorted offset/count pairs. Cartridge mirror windows
@@ -17,18 +22,16 @@ are generated.
 
 ## What is counted
 
-The pinned patch records:
-- each ARM/Thumb interpreter opcode when it is consumed from prefetch[0];
-- ROM data reads through GBALoad8, GBALoad16 and GBALoad32;
-- normal DMA reads, which pass through those GBA memory load functions.
+The pinned patch records cartridge data-read start addresses in mGBA's
+GBALoad8, GBALoad16 and GBALoad32 handlers. Standard DMA data paths reuse
+those cartridge-load handlers, so reads are included when routed through
+them. ARM/Thumb instruction fetches are not instrumented.
 
-It records the consumed opcode address, not the next prefetch address. The
-runner disables mGBA's idle-loop analyzer because its speculative ROM lookahead
-would otherwise appear as gameplay reads.
-
-These are logical emulated ROM read-start counts. Instruction fetches and data
-reads share the current exact-address table and are not separately classified.
-The counters do not represent every physical GBA bus micro-operation.
+The counters report logical emulated data-read starts, not physical GBA bus
+micro-operations. Unaligned 16/32-bit loads are attributed to the aligned
+memory-read start used by mGBA. Cartridge mirror windows normalize to one
+physical 16 MiB ROM offset. The runner disables speculative idle-loop
+lookahead so it cannot add reads the game did not execute.
 
 D1 calculator page-fault counters have different semantics: a resident page
 can be read many times without another TLB fault. D1 fault counters measure
@@ -163,12 +166,18 @@ Required repository configuration:
 
 ## What this does and does not prove
 
-The mGBA runner executes the original Japanese ROM. It does not execute the
-TMC decompilation's native PC port or fx-CG50 build. Therefore, this reference
-run alone is not a thorough test of the port. The same normalized input must
-also be replayed in the native TMC port test build, and game-state or
-functional milestones must be compared with the mGBA reference. The physical
-fx-CG50 lazy-pager test remains a separate hardware gate.
+The mGBA runner executes the original Japanese ROM, not the TMC native PC
+port or fx-CG50 build. The normalized BK2 stream can also drive the native PC
+port by setting `TMC_TAS_INPUT_FILE=inputs.bin`. The feeder runs immediately
+before the engine's `ReadKeyInput()` poll and is compiled only for the native
+PC port. Set `TMC_ROM_TOUCH_LOG` to collect native first-touch page coverage.
+That mprotect logger records whether a page was touched (and its first play
+frame), not total access frequency or exact-address counts.
+
+Use mGBA for original-ROM data-read frequency, native replay for port-specific
+gameplay/page-coverage regression, and the physical fx-CG50 for D1 residency
+and storage behavior. A CI run comparing native-port milestones and page
+coverage with the mGBA reference remains a verification gate.
 
 The opening clips are for early integration only. A full Japanese 100% BK2
 and a verified manifest are still needed for whole-game input coverage and
@@ -177,5 +186,10 @@ full-run access statistics.
 Before trusting a full run, prove split-run determinism: compare an
 uninterrupted N-frame run against K frames + checkpoint/restore + N-K frames.
 Final mGBA state, frame cursor, page counts, exact-address counts and total
-reads must match. Also test an intentionally interrupted Actions job and
-confirm its successor restores the latest published checkpoint.
+data reads must match. Also test an intentionally interrupted Actions job
+and confirm its successor restores the latest published checkpoint.
+
+The workflow_run supervisor must be present on the repository's default
+branch before automatic continuation is active. A runner killed before a new
+checkpoint is encrypted and uploaded can resume only from the previous durable
+artifact; unuploaded in-memory work cannot be recovered.

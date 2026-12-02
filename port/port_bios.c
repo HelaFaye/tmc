@@ -32,6 +32,9 @@
 #include "port_level_editor.h"
 #ifndef TMC_EMBEDDED
 #include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
 #endif
 #include <math.h>
 #include <setjmp.h>
@@ -40,6 +43,103 @@
 static bool gQuitRequested = false;
 static bool sFastForward = false;
 static int sFrameNum = 0;
+
+#ifndef TMC_EMBEDDED
+/* Native PC-port replay of parse_bk2.py's little-endian uint16-per-frame
+ * KEYINPUT masks. Called immediately before ReadKeyInput() in src/main.c,
+ * so frame zero is presented to the first engine input poll. */
+static int sTasReplayInitialized;
+static uint8_t* sTasReplayBytes;
+static uint64_t sTasReplayFrames;
+static uint64_t sTasReplayNextFrame;
+
+void Port_TasReplay_Apply(void) {
+    if (!sTasReplayInitialized) {
+        sTasReplayInitialized = 1;
+        const char* path = getenv("TMC_TAS_INPUT_FILE");
+        if (!path || !*path)
+            return;
+
+        const char* sparse = getenv("TMC_TEST_INPUT");
+        if (sparse && *sparse) {
+            fprintf(stderr, "[TAS replay] refuse to combine TMC_TAS_INPUT_FILE and TMC_TEST_INPUT\n");
+            fflush(stderr);
+            exit(2);
+        }
+
+        FILE* input = fopen(path, "rb");
+        if (!input) {
+            fprintf(stderr, "[TAS replay] cannot open %s\n", path);
+            fflush(stderr);
+            exit(2);
+        }
+        if (fseek(input, 0, SEEK_END) != 0) {
+            fclose(input);
+            fprintf(stderr, "[TAS replay] cannot seek %s\n", path);
+            fflush(stderr);
+            exit(2);
+        }
+        long length = ftell(input);
+        if (length <= 0 || (length & 1) != 0 || fseek(input, 0, SEEK_SET) != 0) {
+            fclose(input);
+            fprintf(stderr, "[TAS replay] invalid input stream size: %ld bytes\n", length);
+            fflush(stderr);
+            exit(2);
+        }
+        sTasReplayBytes = (uint8_t*)malloc((size_t)length);
+        if (!sTasReplayBytes ||
+            fread(sTasReplayBytes, 1, (size_t)length, input) != (size_t)length) {
+            fclose(input);
+            free(sTasReplayBytes);
+            sTasReplayBytes = NULL;
+            fprintf(stderr, "[TAS replay] could not read complete input stream\n");
+            fflush(stderr);
+            exit(2);
+        }
+        fclose(input);
+
+        sTasReplayFrames = (uint64_t)length / 2u;
+        for (uint64_t frame = 0; frame < sTasReplayFrames; ++frame) {
+            uint16_t mask = (uint16_t)sTasReplayBytes[frame * 2u] |
+                            ((uint16_t)sTasReplayBytes[frame * 2u + 1u] << 8);
+            if (mask & (uint16_t)~0x03FFu) {
+                fprintf(stderr, "[TAS replay] frame %llu contains unsupported key bits 0x%04x\n",
+                        (unsigned long long)frame, mask);
+                fflush(stderr);
+                exit(2);
+            }
+        }
+        fprintf(stderr, "[TAS replay] loaded %llu input frames from %s\n",
+                (unsigned long long)sTasReplayFrames, path);
+        fflush(stderr);
+    }
+
+    if (!sTasReplayBytes)
+        return;
+
+    if (sTasReplayNextFrame >= sTasReplayFrames) {
+        fprintf(stderr, "[TAS replay] complete: %llu frames\n",
+                (unsigned long long)sTasReplayFrames);
+        fflush(stderr);
+        /* exit(), rather than _exit(), runs Port_RomTouch's atexit summary. */
+        exit(0);
+    }
+
+    const uint16_t pressed =
+        (uint16_t)sTasReplayBytes[sTasReplayNextFrame * 2u] |
+        ((uint16_t)sTasReplayBytes[sTasReplayNextFrame * 2u + 1u] << 8);
+    static const PortInput input_map[10] = {
+        PORT_INPUT_A, PORT_INPUT_B, PORT_INPUT_SELECT, PORT_INPUT_START,
+        PORT_INPUT_RIGHT, PORT_INPUT_LEFT, PORT_INPUT_UP, PORT_INPUT_DOWN,
+        PORT_INPUT_R, PORT_INPUT_L,
+    };
+    for (unsigned bit = 0; bit < 10; ++bit) {
+        if (pressed & (1u << bit))
+            Port_Config_TestForceEdge(input_map[bit]);
+    }
+    ++sTasReplayNextFrame;
+}
+#endif
 
 /* Soft-reset re-entry. AgbMain arms this with setjmp() at the top of the
  * game loop; SoftReset() longjmp()s back to re-run AgbMain's init (which

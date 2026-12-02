@@ -33,6 +33,11 @@ extern void n64_post(int);
 
 extern u32 gRand;
 
+#if defined(PC_PORT) && !defined(TMC_EMBEDDED)
+/* Native full-frame BK2 input feeder; no-op unless TMC_TAS_INPUT_FILE is set. */
+extern void Port_TasReplay_Apply(void);
+#endif
+
 static void InitOverlays(void);
 static bool32 SoftResetKeysPressed(void);
 /*static*/ u32 CheckHeaderValid(void);
@@ -88,6 +93,10 @@ void AgbMain(void) {
 
     // Game Loop
     while (TRUE) {
+#if defined(PC_PORT) && !defined(TMC_EMBEDDED)
+        /* Inject normalized BK2 input frame before the corresponding poll. */
+        Port_TasReplay_Apply();
+#endif
         ReadKeyInput();
         if (SoftResetKeysPressed()) {
             DoSoftReset();
