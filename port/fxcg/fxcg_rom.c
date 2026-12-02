@@ -327,6 +327,46 @@ bool Fxcg_RomInitWith(unsigned frames) {
     if (!Fxcg_RomOpenPak(FXCG_ROM_PAK))
         return false;
     BOOTLOG("rom: pak open, rom=%u bytes, baseline=%u", (unsigned)sRomSize, (unsigned)sBaselineCount);
+#ifdef TMC_FXCG_BOOTLOG
+    /* Isolate the reset seen while pinning: inflate from memory with no
+     * file I/O, then file reads with no inflate, timestamped (RTC ticks,
+     * 128 Hz), before the normal start-up. */
+    {
+        extern uint32_t rtc_ticks(void);
+        uint16_t slot = sSlot[307];
+        uint16_t stored = slot != NO_PAGE ? sStored[slot] : 0;
+        if (stored && stored != PAGE_SIZE && fseek(sPak, (long)(sDataStart + sOffset[slot]), SEEK_SET) == 0 &&
+            fread(sPacked, 1, stored, sPak) == stored) {
+            BOOTLOG("stress: inflate page 307 from memory, t=%u", (unsigned)rtc_ticks());
+            for (unsigned i = 1; i <= 3000; i++) {
+                long r = cglink_inflate(sPacked, stored, sFrames[0], PAGE_SIZE);
+                if (r != (long)PAGE_SIZE) {
+                    BOOTLOG("stress: inflate %u returned %ld", i, r);
+                    break;
+                }
+                if (i % 250 == 0)
+                    BOOTLOG("stress: inflate x%u ok t=%u", i, (unsigned)rtc_ticks());
+            }
+        }
+        BOOTLOG("stress: freads, t=%u", (unsigned)rtc_ticks());
+        uint32_t x = 1;
+        for (unsigned i = 1; i <= 3000; i++) {
+            x = x * 1103515245u + 12345u;
+            uint32_t s2 = (x >> 8) % ROM_PAGES;
+            if (s2 >= ROM_PAGES || sSlot[s2] == NO_PAGE)
+                continue;
+            uint16_t sl = sSlot[s2];
+            if (fseek(sPak, (long)(sDataStart + sOffset[sl]), SEEK_SET) != 0 ||
+                fread(sPacked, 1, sStored[sl], sPak) != sStored[sl]) {
+                BOOTLOG("stress: fread %u failed", i);
+                break;
+            }
+            if (i % 250 == 0)
+                BOOTLOG("stress: fread x%u ok t=%u", i, (unsigned)rtc_ticks());
+        }
+        BOOTLOG("stress: done, t=%u", (unsigned)rtc_ticks());
+    }
+#endif
     /* Every room needs the baseline: load it now and keep it, leaving at
      * least a quarter of each parity's frames free for room pages. */
     unsigned pinned[2] = { 0, 0 }, pinLimit = (sFrameLimit / 2) * 3 / 4;

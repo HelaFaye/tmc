@@ -49,8 +49,10 @@ SECTIONS
 	/* First address to be mapped to ROM */
 	_brom = ORIGIN(rom);
 	/* Size of ROM mappings */
-	_srom = SIZEOF(.text) + SIZEOF(.rodata)
-	      + SIZEOF(.gint.drivers) + SIZEOF(.gint.blocks);
+	/* Up to the end of .rodata: summing SIZEOFs missed the alignment
+	   padding between sections, leaving the last bytes of .rodata
+	   outside what the TLB-miss handler maps. */
+	_srom = ADDR(.rodata) + SIZEOF(.rodata) - ORIGIN(rom);
 
 	/* Machine code going to ROM:
 	   - Entry function (.text.entry)
