@@ -21,9 +21,11 @@
  * D1-PAGER-PROBE hardware test. */
 #include "fxcg_rom.h"
 
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #ifndef TMC_FXCG_D1_PAGER
 
@@ -66,7 +68,7 @@ static const char* sError = "";
 static char sErrorBuf[64];
 
 /* ---- page source: Picori.pak (PCPK v1, scripts/fxcg/build_page_pak.py) ---- */
-static FILE* sPak;
+static int sPak = -1;
 static uint32_t sRomSize = ROM_PAGES * PAGE_SIZE;
 static uint32_t sDataStart;
 static uint16_t sSlot[ROM_PAGES]; /* ROM page -> pak slot, or NO_PAGE */
@@ -92,12 +94,43 @@ static bool Fail(const char* message) {
     return false;
 }
 
+/* All pak reads go through here: lseek/read on a file descriptor (no stdio
+ * buffering), always from a 4-byte-aligned position and for a multiple of
+ * 4 bytes, into a scratch buffer in add-in RAM, then copied out. On the
+ * fx-CG50, buffered freads of odd sizes at odd offsets reset the
+ * calculator within a few hundred reads (PICORI.LOG stress test), while
+ * aligned power-of-two reads (SYSRAM-IO) never did. */
+static uint8_t* sScratch; /* PAGE_SIZE + 8 bytes, gint heap */
+
+static bool PakRead(uint32_t pos, void* dst, uint32_t len) {
+    uint8_t* out = (uint8_t*)dst;
+    while (len) {
+        uint32_t aligned = pos & ~3u, skip = pos - aligned;
+        uint32_t chunk = len < PAGE_SIZE ? len : PAGE_SIZE;
+        uint32_t total = (skip + chunk + 3u) & ~3u;
+        if (lseek(sPak, (off_t)aligned, SEEK_SET) != (off_t)aligned)
+            return false;
+        ssize_t got = read(sPak, sScratch, total);
+        if (got < (ssize_t)(skip + chunk)) /* the last word may run past EOF */
+            return false;
+        memcpy(out, sScratch + skip, chunk);
+        out += chunk;
+        pos += chunk;
+        len -= chunk;
+    }
+    return true;
+}
+
 bool Fxcg_RomOpenPak(const char* path) {
     uint8_t h[28];
-    sPak = fopen(path, "rb");
-    if (!sPak)
+    if (!sScratch)
+        sScratch = malloc(PAGE_SIZE + 8);
+    if (!sScratch)
+        return Fail("Out of memory for the pak reader.");
+    sPak = open(path, O_RDONLY);
+    if (sPak < 0)
         return Fail("Picori.pak not found in storage memory.");
-    if (fread(h, 1, sizeof(h), sPak) != sizeof(h) || memcmp(h, "PCPK", 4) != 0 || Le16(h + 4) != 1 ||
+    if (!PakRead(0, h, sizeof(h)) || memcmp(h, "PCPK", 4) != 0 || Le16(h + 4) != 1 ||
         h[6] != 1 || h[7] != PAGE_SHIFT)
         return Fail("Picori.pak is not a PCPK v1 page pak.");
     sRomSize = Le32(h + 8);
@@ -114,7 +147,7 @@ bool Fxcg_RomOpenPak(const char* path) {
     memset(sSlot, 0xFF, sizeof(sSlot));
     for (uint32_t i = 0; i < pages; i++) {
         uint8_t e[8];
-        if (fread(e, 1, 8, sPak) != 8)
+        if (!PakRead(28 + i * 8, e, 8))
             return Fail("Picori.pak is truncated.");
         uint16_t romPage = Le16(e);
         if (romPage >= ROM_PAGES || Le16(e + 2) > PAGE_SIZE)
@@ -125,7 +158,7 @@ bool Fxcg_RomOpenPak(const char* path) {
     }
     for (uint32_t i = 0; i < baseline; i++) {
         uint8_t e[2];
-        if (fread(e, 1, 2, sPak) != 2 || Le16(e) >= pages)
+        if (!PakRead(28 + pages * 8 + i * 2, e, 2) || Le16(e) >= pages)
             return Fail("Picori.pak has a bad baseline.");
         sBaseline[i] = Le16(e);
     }
@@ -158,11 +191,9 @@ static bool ReadPage(uint32_t page, uint8_t* out) {
     if (sTraceReads)
         BOOTLOG("read page %u slot %u pos %ld size %u -> %08X: seek", (unsigned)page, (unsigned)slot, pos,
                 (unsigned)stored, (unsigned)(uintptr_t)out);
-    if (fseek(sPak, pos, SEEK_SET) != 0)
-        return Fail("Seeking in Picori.pak failed.");
     if (sTraceReads)
-        BOOTLOG("  fread");
-    if (fread(sPacked, 1, stored, sPak) != stored)
+        BOOTLOG("  read");
+    if (!PakRead((uint32_t)pos, sPacked, stored))
         return Fail("Reading Picori.pak failed.");
     if (sTraceReads)
         BOOTLOG("  inflate");
@@ -335,8 +366,7 @@ bool Fxcg_RomInitWith(unsigned frames) {
         extern uint32_t rtc_ticks(void);
         uint16_t slot = sSlot[307];
         uint16_t stored = slot != NO_PAGE ? sStored[slot] : 0;
-        if (stored && stored != PAGE_SIZE && fseek(sPak, (long)(sDataStart + sOffset[slot]), SEEK_SET) == 0 &&
-            fread(sPacked, 1, stored, sPak) == stored) {
+        if (stored && stored != PAGE_SIZE && PakRead(sDataStart + sOffset[slot], sPacked, stored)) {
             BOOTLOG("stress: inflate page 307 from memory, t=%u", (unsigned)rtc_ticks());
             for (unsigned i = 1; i <= 3000; i++) {
                 long r = cglink_inflate(sPacked, stored, sFrames[0], PAGE_SIZE);
@@ -356,8 +386,7 @@ bool Fxcg_RomInitWith(unsigned frames) {
             if (s2 >= ROM_PAGES || sSlot[s2] == NO_PAGE)
                 continue;
             uint16_t sl = sSlot[s2];
-            if (fseek(sPak, (long)(sDataStart + sOffset[sl]), SEEK_SET) != 0 ||
-                fread(sPacked, 1, sStored[sl], sPak) != sStored[sl]) {
+            if (!PakRead(sDataStart + sOffset[sl], sPacked, sStored[sl])) {
                 BOOTLOG("stress: fread %u failed", i);
                 break;
             }
