@@ -119,99 +119,141 @@ The pack contains room/manifest metadata, but the D1 runtime currently does not 
 
 The historical working-set observation was 280 common pages plus up to roughly 33 additional pages for one measured room. That aggregate total is not enough to prove the cache can hold the set: because of parity splitting, compute the even/odd counts separately and retain a demand-fault reserve in both pools. Recalculate this from the latest accepted manifests, not from the old aggregate alone.
 
-## 5. Statistics: keep counters, not a trace
+## 5. Statistics: distinguish access frequency from residency faults
 
-The user explicitly wants compact ongoing counts for how often specific pages and addresses are accessed, not an event log. The data will later support storage ordering, grouping, prefetch decisions and eviction tuning.
+The measurement plan has two separate sources.
 
-There is currently only the existing aggregate `FxcgRomStats` (`fetches`, `evictions`, `invalidations`, `upcalls`). **Per-page and per-address counters have not been implemented.** The existing Linux `port_rom_touch.c` mechanism is also not this feature: it records only the first touch of each 4 KiB page in the load/play phases using `mprotect` and SIGSEGV.
+**mGBA logical ROM-read frequency.** The new pinned mGBA patch and runner
+count:
+- saturating 32-bit reads per 4 KiB ROM page;
+- saturating 32-bit reads per exact ROM read-start address;
+- total reads and saturation updates.
 
-### Important measurement distinction
+The exact-address table occupies 64 MiB in the mGBA process; checkpoints
+serialize only nonzero addresses. There is no event trace, timestamp or
+per-access disk write. Cartridge mirror aliases normalize to one physical ROM
+offset.
 
-On the calculator, the D1 TLB handler sees a page fault when a page is not mapped/resident. Once the page is mapped, ordinary reads from that page do not fault. Therefore counters incremented in `Fxcg_RomServiceFault()` are **page-fault / residency-miss counts**, not total CPU reads.
+The patch records the ARM/Thumb opcode actually consumed from prefetch[0],
+rather than the next prefetch address. It also records ROM data loads through
+GBALoad8/16/32 and ordinary DMA reads through those functions. The runner
+disables mGBA idle-loop analysis because its speculative ROM lookahead would
+otherwise pollute the access counters. Instruction and data reads currently
+share one exact-address table and are not separately classified. Counts are
+logical emulated read-starts, not physical GBA bus micro-operations.
 
-For actual per-access frequency, use the instrumented mGBA run described below. Keep the calculator counters too, because they report real cache misses, reloads and eviction behavior on hardware.
+**D1 calculator residency faults.** Fxcg_RomServiceFault runs on a TLB miss
+for a nonresident page. A resident page can be read many times without
+another fault. The calculator's existing FxcgRomStats remains aggregate
+(fetches, evictions, invalidations, upcalls); the proposed per-page and
+per-address D1 fault tables and durable export are still future work.
+port_rom_touch.c is also different: it records first touch by page, not
+frequency. Never merge these three measurement semantics.
 
-### Compact calculator diagnostics proposal
+## 6. Japanese-ROM TAS and resumable CI
 
-- Add a saturating `uint32_t page_faults[4096]` table (16 KiB) indexed by ROM page.
-- Add a small fixed-capacity exact-address table (for example 512 or 1,024 address/count pairs) with a deterministic bounded collision policy and an overflow counter. Do not silently merge unrelated addresses.
-- Keep total fault, fetch, eviction, invalidation, upcall and prefetch counters.
-- Use saturating counters rather than wraparound.
-- Persist only on explicit diagnostic flush or normal shutdown; do not perform filesystem writes in the TLB handler or on every access.
-- Version the binary format and include ROM/pak fingerprint, firmware/build ID and counter semantics.
-- Make telemetry opt-in so normal playback is not distorted by logging.
+### Supplied TASVideos fixtures
 
-The TLB miss handler already reads the faulting virtual address (TEA) into `r0` and derives the page in `r3`. If the exact fault address is to be retained, append a field at the end of `struct FxcgRomSave` (offset 56) so all current assembly offsets 0–52 remain unchanged, and store raw TEA in `fxcg_tlbh.S` before the registers are restored/clobbered. Update the C struct, assembly comments, layout assertions/tests, and handler tests together. Validate this carefully; this code runs in a sensitive TLB-miss path.
+The improved opening movie is TASVideos file
+637852173689250849: 18,653 frames (5:12.302), ending at the Vaati cutscene.
+The earlier file 637849923224841720 contains 19,043 frames (5:18.831) and is
+the predecessor first-five-minute version.
 
-For storage-layout decisions, a page-frequency table plus bounded exact addresses is enough to start. Avoid timestamps and per-access records. Counts alone do not retain ordering; use the TAS frame cursor/checkpoint windows and room manifests when making temporal prefetch plans.
+**Neither file is a full 100% TAS.** The parser accepts them only with
+scope opening-segment, goal glitchless-opening, status published, matching
+TASVideos file ID and exact published frame count. Full-run inputs still
+require scope full-run, goal 100% and status verified. Do not relabel either
+clip as full-game coverage.
 
-## 6. Japanese-ROM 100% TAS collection in mGBA
+### Implemented tooling
 
-The user wants an automated CI run against the Japanese ROM and a 100% TAS, collecting the aggregate page/address counts. Runs must be resumable after interruption.
+- tools/mgba-rom-stats/patch_mgba.py: pinned instrumentation for mGBA commit
+  134f58970928c8459f628e931f8ce00e70c4912f.
+- tools/mgba-rom-stats/runner.c: deterministic BK2 input runner, cumulative
+  page/address counters, savestate load/save and signal-aware checkpointing.
+- tools/mgba-rom-stats/parse_bk2.py: archive/header/ROM identity checks,
+  key-mask conversion and explicit full-run/opening-segment scopes.
+- tools/mgba-rom-stats/checkpoint_crypto.py: AES-256-GCM encrypted checkpoint
+  bundles and payload integrity checks.
+- tools/mgba-rom-stats/continue_run.py: selects the next run's resume artifact,
+  refuses silent frame-zero restart when a parent checkpoint is missing and
+  bounds no-progress retries.
+- scripts/fxcg/test_mgba_tas.py and tools/mgba-rom-stats/test_continue_run.py:
+  parser qualification and continuation-planner regression tests.
+- .github/workflows/mgba-romstats-ci.yml: applies/builds pinned mGBA and runs
+  parser, checkpoint, continuation and counter self-tests.
+- .github/workflows/mgba-jp-100tas-stats.yml: runs a private full-run movie
+  or one of the supplied opening clips and uploads only encrypted checkpoint
+  payloads plus non-sensitive continuation metadata.
+- .github/workflows/mgba-jp-100tas-continuation.yml: workflow_run supervisor
+  that starts the next TAS job on a fresh runner.
 
-### Existing assets workflow
+The instrumentation patch corrects the opcode address to the instruction
+consumed by the interpreter and excludes mGBA idle-loop speculative lookahead
+from the counts. The self-test checks alias normalization, SRAM exclusion,
+page/address totals and export/import round-tripping.
 
-`.github/workflows/_build.yaml` already:
+### Automatic interruption and resume
 
-- Checks for `ASSETS_TOKEN` and repository variable `ASSETS_REPO`.
-- Checks out the private assets repository when those are configured.
-- Copies `baserom.gba`, `baserom_eu.gba`, and optional `baserom_jp.gba`.
-- Runs a multi-region boot gate for the Japanese ROM when it exists.
+The TAS runner checkpoints cumulative counters, mGBA state and the exact next
+input-frame cursor. On SIGINT/SIGTERM it finishes the current emulated frame
+and writes a coherent checkpoint. The TAS workflow's always-run steps encrypt
+and upload the latest checkpoint. After the workflow completes, the separate
+workflow_run supervisor downloads and authenticates that checkpoint and
+dispatches a new TAS workflow run with its run ID as resume_run_id. If the
+interrupted job did not publish a new artifact, the supervisor falls back to
+the previous run's last authenticated checkpoint. No-progress retries are
+bounded.
 
-That is only a boot-to-`Entering AgbMain` gate. It does **not** run a 100% TAS or collect per-read access counts. Do not assume the TAS file is already available in CI. Confirm its exact source, filename, format, and hash with the user or private assets owner. Never put a ROM or copyrighted ROM-derived payload into this repository or a public artifact.
+A forcibly lost runner host cannot upload volatile state. The successor can
+resume only from the most recent successfully uploaded checkpoint, which may
+be earlier than the point of host loss. The workflow does not claim otherwise.
 
-### Existing PC ROM-touch tooling
+**Default-branch prerequisite:** GitHub activates workflow_run listeners and
+workflow_dispatch workflows only when their definitions are on the repository
+default branch (master). This development branch and PR target fx-cg50.
+Automatic cross-run continuation is not active until both TAS workflow files
+are also present on master. The supervisor uses GITHUB_TOKEN with Actions
+write permission to start the successor workflow.
 
-- `port/port_rom_touch.c` / `.h`: Linux-only first-touch page tracking. It records the first frame each 4 KiB page is touched in load and play phases; it does not count every access or addresses.
-- `scripts/fxcg/rom_touch_sweep.sh`: room-by-room scripted warp/capture, using the native PC port, `TMC_AUTOPLAY`, `TMC_ROOMCAP`, `TMC_ROM_ONLY=1`, and `TMC_ROM_TOUCH_LOG`.
-- `scripts/fxcg/rom_touch_boot.sh`: power-on/title/file-select/new-file capture.
-- `scripts/fxcg/rom_touch_report.py`: summarizes those existing first-touch logs.
-- `scripts/fxcg/build_page_pak.py`: validates ROM fingerprint, builds PCPK v1, and emits page/room/baseline metadata.
+Required repository configuration:
+- variable ASSETS_REPO pointing to the private Japanese-ROM assets repository;
+- secret ASSETS_TOKEN with read access to those assets;
+- secret TAS_CHECKPOINT_KEY containing a random 32-byte AES-256 key encoded as
+  64 hexadecimal characters;
+- baserom_jp.gba in the private assets repository with SHA-1
+  6c5404a1effb17f481f352181d0f1c61a2765c5d.
 
-These are useful prior tools, but they are not the requested mGBA + Japanese 100% TAS measurement pipeline. Existing `tests/fxcg50-bigendian/input-intro.txt` is an intro input script, not evidence of the requested 100% TAS.
+### What the mGBA run does not prove
 
-### mGBA instrumentation approach
+The BK2 runner executes the original Japanese ROM in mGBA. It does not run
+the TMC decompilation's native PC port or fx-CG50 build. Consequently, this
+reference run alone is not a thorough port test. The same normalized input
+must also be replayed in the native TMC port test build and functional/game
+state milestones compared with the mGBA reference. Physical fx-CG50
+validation of the lazy pager remains a separate hardware gate.
 
-An initial source inspection of upstream mGBA `src/gba/memory.c` found the ROM read paths in the GBA load handlers (`GBALoad8`, `GBALoad16`, `GBALoad32`, including ROM region cases). No mGBA instrumentation has been added to this repository yet.
+### Required next verification
 
-Next engineer should:
-
-1. Pin a specific mGBA release/commit in CI; do not build an unpinned moving branch.
-2. Build an instrumented headless mGBA runner or a small harness around libmgba. Use the Japanese ROM and the verified TAS input stream.
-3. Audit the interpreter and any dynarec/fast-memory path. Prove every relevant ROM read reaches the counters, or force a deterministic interpreter path for the statistics run. Add a synthetic read test with known addresses/counts.
-4. Count ROM reads by page (4 KiB) and exact ROM address in a compact bounded table. Consider keeping instruction-fetch and data-read counts separate if the selected mGBA path can identify them without ambiguity.
-5. Keep counters in RAM during emulation; periodically snapshot aggregate counters and the current TAS frame/input cursor. Do not emit a raw line for every read.
-6. Validate the Japanese ROM identity and TAS identity before accepting or resuming any run.
-7. Ensure measurement is deterministic: same mGBA commit, options, BIOS, ROM, TAS, RTC/clock configuration and input schedule must reproduce the same frame cursor and cumulative counters.
-
-Do not assume mGBA's public CLI supports the TAS file format directly. Inspect the actual TAS format and mGBA API. A small custom runner may be more reliable than piping controller input through a GUI.
-
-### Resume / checkpoint requirements
-
-A resume checkpoint must contain enough state to continue without replaying the completed TAS prefix:
-
-- mGBA serialized savestate at a deterministic frame boundary.
-- TAS identity hash and the exact next input/frame cursor.
-- Total emulated frame count and any TAS segment/marker position.
-- All cumulative page counters, address counters and overflow counters.
-- Japanese ROM SHA-256; TAS SHA-256; mGBA commit; runner/config version; telemetry schema version.
-- Relevant deterministic settings (BIOS identity, RTC/clock, core options and input policy).
-
-Checkpoint writes must be atomic and self-validating. Write a new generation to a temporary path, include checksums, then publish the completed generation/manifest last. Never overwrite the only known-good checkpoint before the new one is verified.
-
-For GitHub Actions, use **chunked deterministic jobs**: each completed chunk restores the previous checkpoint, runs a fixed number of TAS frames, emits the next checkpoint and aggregate counters as an immutable artifact, and records its completed frame range. If a job is interrupted mid-chunk, the next run resumes from the last completed chunk; only that chunk must be replayed. Use unique artifact names/generation IDs and validate ROM/TAS/emulator hashes before continuation. Do not rely solely on Actions cache as durable storage; caches can be evicted. Confirm artifact retention and storage budget for the expected TAS duration. If fully automatic continuation between workflow runs is desired, ensure the token used to dispatch the next run has the required workflow permissions; the default read-only `GITHUB_TOKEN` should not be assumed to trigger another workflow.
-
-Before scaling to the full 100% run, prove save/load determinism with a short TAS: run N frames continuously, separately run K frames, checkpoint/restart, run N-K frames, and compare final savestate/game state and all counters. Repeat with an intentionally interrupted job to test the artifact discovery/resume path.
-
-## 7. Suggested order of work
-
-1. **Physical lazy build test.** Run `Picori-D1-LAZY.g3a` with the existing pak. Confirm startup passes the point where the old build reset and validate actual gameplay.
-2. **Review parity-aware cache sizing.** Recompute per-parity common and room sets; decide how many even/odd frames to reserve for demand faults versus current-room and read-ahead pages.
-3. **Add compact D1 fault telemetry.** Add raw TEA capture without moving existing assembly offsets; add saturating per-page and bounded exact fault-address counters; add a compact export/flush and tests.
-4. **Implement bounded nearby-area read-ahead.** Trace safe transition points, consume room manifests, maintain current/next area queues and a per-parity reserve, and measure useful versus wasted prefetch.
-5. **Add a pinned mGBA per-read instrumentation runner.** Count all Japanese ROM reads by page and exact address; test coverage against known reads; preserve small aggregate output.
-6. **Build resumable TAS CI.** Add private-asset inputs, stable checkpoints, atomic artifact generations, restore validation, deterministic resume tests, and documented/manual resume controls.
-7. **Use measured statistics to optimize PCPK layout.** Compare per-page/per-address counts, room membership and sequential locality. Generate candidate layouts, compare size/seek/read behavior, and prove all pages and offsets still round-trip. Keep the current format as the baseline until an independently validated new layout is ready.
+1. Get the mGBA tooling CI green: parser scope tests, crypto tests,
+   continuation policy tests, instrumentation patch/build and counter
+   self-test.
+2. Download and replay the improved 18,653-frame opening fixture; retain the
+   19,043-frame predecessor as a comparison.
+3. Compare an uninterrupted N-frame run with K frames + checkpoint/restore +
+   N-K frames. Final savestate, cursor, page counters, exact-address counts
+   and total reads must match.
+4. Test an interrupted workflow: confirm a successor workflow starts on a
+   fresh runner and restores the latest uploaded checkpoint, including the
+   parent-checkpoint fallback case.
+5. Obtain a genuinely verified Japanese 100% BK2 and private manifest for
+   whole-game coverage and full-run access statistics.
+6. Replay the same inputs in the native TMC port test harness and compare
+   functional/game-state checkpoints with mGBA; then validate the lazy D1
+   pager on the physical calculator.
+7. Use accepted access statistics to evaluate read-ahead, retention,
+   room clustering and PCPK page ordering. Do not change layout until
+   candidates round-trip and benchmark correctly.
 
 ## 8. Do not regress these constraints
 
@@ -221,6 +263,8 @@ Before scaling to the full 100% run, prove save/load determinism with a short TA
 - Do not let prefetch consume all frames; keep a per-parity demand reserve.
 - Never claim first-touch logs are total access counts.
 - Do not store per-access event traces when aggregate counters suffice.
+- Do not merge mGBA per-read access counts with D1 page faults or first-touch logs.
+- Do not treat an mGBA reference run as execution of the native TMC port.
 - Do not put the Japanese ROM, copyrighted ROM-derived artifacts, or unapproved TAS payloads in the public repository.
 - A passing emulator/host test is not a substitute for testing the lazy build on the physical fx-CG50.
 

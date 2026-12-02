@@ -471,3 +471,47 @@ should the stand-alone add-in load the compressed page pak.
 
 1. The pinout. The table above is a suggestion.
 2. Which region comes first. USA is assumed.
+
+
+## Demand-paging and TAS measurement follow-up (2026-12-02)
+
+The D1 startup policy is demand paging rather than eagerly inflating and
+pinning the common baseline. The cache remains 352 parity-correct frames
+(176 even-page and 176 odd-page) with CLOCK replacement. Parity-aware working
+set and demand reserve sizing still need to be recomputed from accepted
+manifests. Physical calculator validation remains mandatory.
+
+The mGBA measurement path uses a source-pinned interpreter/data-read
+instrumentation patch, a deterministic BK2 frame runner, saturating 4 KiB
+page and exact-address counters, and encrypted savestate/counter checkpoints.
+It measures which pages and addresses the original Japanese ROM actually
+reads, supporting later prefetch, retention and PCPK layout work. The mGBA
+reference does not execute this repository's native PC or fx-CG50 port.
+
+The two supplied TASVideos files are opening segments only:
+- improved file 637852173689250849: 18,653 frames;
+- predecessor file 637849923224841720: 19,043 frames.
+
+The parser accepts them only as opening-segment fixtures, never as a full
+100% run. A genuinely verified Japanese 100% BK2 and manifest remain
+necessary for whole-game input coverage and full-run frequency statistics.
+
+The TAS Actions workflow supports the private full-run path and the two
+published opening fixtures. Its separate workflow_run supervisor downloads
+the latest authenticated checkpoint and dispatches a successor TAS workflow
+on a fresh runner. Graceful SIGINT/SIGTERM saves at an emulated-frame boundary;
+the supervisor falls back to the last successfully uploaded artifact if the
+interrupted run did not upload a newer checkpoint. Automatic cross-run
+continuation only becomes active after both workflows are installed on the
+default master branch. Repository configuration requires ASSETS_REPO,
+ASSETS_TOKEN and TAS_CHECKPOINT_KEY.
+
+The broader testing plan separates:
+1. mGBA original-ROM reference execution and page/address frequency capture;
+2. replay of identical normalized inputs in the native TMC port harness with
+   functional/game-state comparisons;
+3. physical fx-CG50 lazy-pager validation.
+
+The mGBA tooling build, split-run determinism test, interrupted Actions resume,
+native TMC replay comparison, full 100% movie run and physical calculator test
+are still verification gates, not reported successes.

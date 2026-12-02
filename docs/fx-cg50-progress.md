@@ -677,3 +677,43 @@ invalid as a test of the protected interval. A distinctly named
 the original SR in R8 while constructing the temporary SR in R10. The new
 binary must be built and disassembled before any hardware run. Do not rerun the
 old combined probe; D1 remains fail-closed.
+
+
+### 2026-12-02: scoped TAS fixtures, access-counter correction and resume supervisor
+
+The D1 startup decision remains demand paging: fetch/decompress the requested
+page only when needed, use parity-correct cache frames and CLOCK replacement,
+and leave the common baseline as an optimization hint rather than a mandatory
+eager preload. Real-calculator lazy startup/gameplay validation is still
+outstanding.
+
+The Japanese-ROM measurement objective has two parts:
+- replay a deterministic TAS in mGBA to gather logical page and exact-address
+  ROM-read counts;
+- replay the same normalized input in the native TMC port test build to
+  validate the port and compare functional/game-state checkpoints.
+
+The mGBA reference alone does not execute the TMC port. Its counters are
+cumulative read-start counts, not per-access event records. Instrumentation
+now records the consumed ARM/Thumb opcode address, and the runner disables
+idle-loop speculative ROM lookahead to avoid polluting access statistics.
+
+The supplied TASVideos files are registered as opening-segment smoke inputs,
+not a full 100% route:
+- improved file 637852173689250849: 18,653 frames;
+- earlier file 637849923224841720: 19,043 frames.
+
+The parser retains a strict separate full-run manifest contract. The Actions
+workflow supports either a verified private full-run BK2 or one of the two
+published opening clips. A separate workflow_run supervisor authenticates
+the current checkpoint, falls back to the parent artifact when necessary,
+and dispatches the successor run on a fresh runner. Graceful SIGINT/SIGTERM
+checkpoints save the exact next input frame. A forced host loss before
+artifact upload can only recover from the last successfully published
+checkpoint.
+
+**Not yet passed:** mGBA patch/build CI after the latest changes, real BK2
+download/parser execution, full 100% TAS collection, split-run state/counter
+equality, interrupted-workflow continuation, native TMC port replay comparison
+and physical fx-CG50 validation. Automatic continuation also requires both
+workflow definitions on default branch master.
