@@ -11,6 +11,7 @@
 #include "cpu/mode1.h"
 #include "fxcg_rom.h"
 #include "fxcg_sys.h"
+#include "fxcg_crumbs.h"
 #include <string.h>
 #ifdef TMC_FXCG_PPU_BENCH
 #include "fxcg_ppu_bench.h"
@@ -103,6 +104,8 @@ void VBlankIntrWait(void) {
     {
         static unsigned sFrames;
         sFrames++;
+        FXCG_CRUMB(FXCG_STEP_GAME, sFrames);
+        FXCG_CRUMBS->frames = sFrames;
         if (sFrames <= 3 || sFrames == 10 || sFrames == 60 || sFrames == 300 || sFrames % 1800 == 0) {
 #ifdef TMC_FXCG_D1_PAGER
             FxcgRomStats st;
@@ -127,8 +130,36 @@ void VBlankIntrWait(void) {
  * clear at start-up. */
 extern char rxbss[], sxbss[];
 
+#ifdef TMC_FXCG_BOOTLOG
+/* Log what the previous run's breadcrumbs say it was doing (fxcg_crumbs.h),
+ * then re-arm them. Only P2 accesses, before anything else runs. */
+static void DumpCrumbs(void) {
+    volatile FxcgCrumbs* c = FXCG_CRUMBS;
+    if (c->magic != FXCG_CRUMBS_MAGIC) {
+        Fxcg_BootLog("crumbs: none from a previous run (magic %08X)", (unsigned)c->magic);
+    } else {
+        Fxcg_BootLog("crumbs: previous run step=%u arg=%08X pinned=%u pakreads=%u frames=%u tlbmisses=%u",
+                     (unsigned)c->step, (unsigned)c->arg, (unsigned)c->pinned, (unsigned)c->ioCount,
+                     (unsigned)c->frames, (unsigned)c->tlbCount);
+        uint32_t n = c->tlbCount < FXCG_CRUMBS_RING ? c->tlbCount : FXCG_CRUMBS_RING;
+        for (uint32_t i = n; i > 0; i--) { /* oldest first */
+            uint32_t slot = (c->tlbCount - i + 1) & (FXCG_CRUMBS_RING - 1);
+            Fxcg_BootLog("crumbs: miss -%u tea=%08X spc=%08X", (unsigned)(i - 1), (unsigned)c->ring[slot][0],
+                         (unsigned)c->ring[slot][1]);
+        }
+    }
+    for (unsigned i = 0; i < sizeof(FxcgCrumbs) / 4; i++)
+        ((volatile uint32_t*)c)[i] = 0;
+    c->magic = FXCG_CRUMBS_MAGIC;
+    FXCG_CRUMB(FXCG_STEP_BOOT, 0);
+}
+#endif
+
 int Fxcg_GameMain(void) {
     Fxcg_BootLog("== PICORI BOOT LOG ==");
+#ifdef TMC_FXCG_BOOTLOG
+    DumpCrumbs();
+#endif
     memset(rxbss, 0, (size_t)sxbss);
     Fxcg_BootLog("bss cleared (%u bytes at %08X)", (unsigned)(size_t)sxbss, (unsigned)(uintptr_t)rxbss);
     InitScaler();
@@ -139,6 +170,7 @@ int Fxcg_GameMain(void) {
         return 1;
     }
     Fxcg_BootLog("ROM window ready");
+    FXCG_CRUMB(FXCG_STEP_LOAD_ROM, 0);
     Port_LoadRom(NULL);
     Fxcg_BootLog("Port_LoadRom done");
 #ifdef TMC_FXCG_PPU_BENCH

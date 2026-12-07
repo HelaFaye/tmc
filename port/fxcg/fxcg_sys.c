@@ -1,5 +1,6 @@
 /* fx-CG50 frontend, gint side: keyboard, display, 60 Hz timer and main(). */
 #include "fxcg_sys.h"
+#include "fxcg_crumbs.h"
 
 #include <gint/clock.h>
 #include <gint/cpu.h>
@@ -58,6 +59,8 @@ void Fxcg_BootLog(const char* fmt, ...) {
     if (n > (int)sizeof(line) - 2)
         n = sizeof(line) - 2;
     line[n++] = '\n';
+    uint32_t step = FXCG_CRUMBS->step, arg = FXCG_CRUMBS->arg;
+    FXCG_CRUMB(FXCG_STEP_LOG_WRITE, n);
     if (Fxcg_RomPakSuspend)
         Fxcg_RomPakSuspend();
     FILE* f = fopen("/PICORI.LOG", "a");
@@ -67,6 +70,7 @@ void Fxcg_BootLog(const char* fmt, ...) {
     }
     if (Fxcg_RomPakResume)
         Fxcg_RomPakResume();
+    FXCG_CRUMB(step, arg); /* back to what the caller was doing */
 #else
     (void)fmt;
 #endif

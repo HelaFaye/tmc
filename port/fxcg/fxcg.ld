@@ -33,8 +33,10 @@ MEMORY
 	/* On-chip X and Y memory */
 	xyram (rwx):  o = 0xe500e000, l = 16k
 	/* Upper DRAM, unused by the OS: physical 0x0c4e0000-0x0c7fffff.
-	   P1 alias 0x8c4e0000-0x8c7fffff, 0x320000 bytes = 3,200 KiB. */
-	sysram (rw):  o = 0x8c4e0000, l = 0x320000
+	   P1 alias 0x8c4e0000-0x8c7fffff, 0x320000 bytes = 3,200 KiB.
+	   The top 64 KiB (0x8c7f0000-) is kept out of the link for the
+	   boot-log reset breadcrumbs (fxcg_crumbs.h). */
+	sysram (rw):  o = 0x8c4e0000, l = 0x310000
 }
 
 FXCG_ROM_WINDOW = 0x20000000;

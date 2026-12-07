@@ -28,6 +28,8 @@
  * Everything paths 2-3 touch while masked is P1 (this copy, fxcg_rom_save
  * and fxcg_rom_phys in sysram), so they cannot fault. */
 
+#include "fxcg_crumbs.h"
+
 	.section .gint.tlbh, "ax"
 	.align	4
 	.global	_gint_tlbh
@@ -40,6 +42,22 @@ _gint_tlbh:
 
 	mov.l	.tea, r0
 	mov.l	@r0, r0			! r0 = faulting address
+#ifdef TMC_FXCG_BOOTLOG
+	/* Reset breadcrumbs (fxcg_crumbs.h): ring of TEA, SPC through P2.
+	   r1-r3 are free here; everything below reloads them. */
+	mov.l	.crumbs, r1
+	mov.l	@(4, r1), r2
+	add	#1, r2
+	mov.l	r2, @(4, r1)		! tlbCount++
+	mov	#15, r3
+	and	r3, r2
+	shll2	r2
+	shll	r2			! slot * 8
+	add	r1, r2
+	mov.l	r0, @(16, r2)		! ring[slot].tea
+	stc	spc, r3
+	mov.l	r3, @(20, r2)		! ring[slot].spc
+#endif
 	mov.l	.win_base, r1
 	mov	r0, r3
 	sub	r1, r3			! r3 = offset in the ROM window
@@ -181,3 +199,6 @@ fxcg_tlbh_upcall:
 .phys:		.long	_fxcg_rom_phys
 .save:		.long	_fxcg_rom_save
 .service:	.long	_Fxcg_RomServiceFault
+#ifdef TMC_FXCG_BOOTLOG
+.crumbs:	.long	FXCG_CRUMBS_P2
+#endif

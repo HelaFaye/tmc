@@ -20,6 +20,7 @@
  * FXCG_ROM_SYNTHETIC replaces the pak with generated pages for the
  * D1-PAGER-PROBE hardware test. */
 #include "fxcg_rom.h"
+#include "fxcg_crumbs.h"
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -128,9 +129,15 @@ static bool PakRead(uint32_t pos, void* dst, uint32_t len) {
         uint32_t aligned = pos & ~3u, skip = pos - aligned;
         uint32_t chunk = len < PAGE_SIZE ? len : PAGE_SIZE;
         uint32_t total = (skip + chunk + 3u) & ~3u;
+#ifdef TMC_FXCG_BOOTLOG
+        FXCG_CRUMBS->ioCount++;
+#endif
+        FXCG_CRUMB(FXCG_STEP_PAK_SEEK, aligned);
         if (lseek(sPak, (off_t)aligned, SEEK_SET) != (off_t)aligned)
             return false;
+        FXCG_CRUMB(FXCG_STEP_PAK_READ, total);
         ssize_t got = read(sPak, sScratch, total);
+        FXCG_CRUMB(FXCG_STEP_PAK_DONE, got);
         if (got < (ssize_t)(skip + chunk)) /* the last word may run past EOF */
             return false;
         memcpy(out, sScratch + skip, chunk);
@@ -210,10 +217,12 @@ static bool ReadPage(uint32_t page, uint8_t* out) {
     long pos = (long)(sDataStart + sOffset[slot]);
     if (!PakRead((uint32_t)pos, sPacked, stored))
         return Fail("Reading Picori.pak failed.");
+    FXCG_CRUMB(FXCG_STEP_INFLATE, (uintptr_t)out);
     if (stored == PAGE_SIZE)
         memcpy(out, sPacked, PAGE_SIZE);
     else if (cglink_inflate(sPacked, stored, out, PAGE_SIZE) != (long)PAGE_SIZE)
         return Fail("A page in Picori.pak does not decompress.");
+    FXCG_CRUMB(FXCG_STEP_INFLATE_DONE, (uintptr_t)out);
     return true;
 #endif
 }
@@ -381,12 +390,17 @@ bool Fxcg_RomInitWith(unsigned frames) {
             }
         if (page == ROM_PAGES || pinned[page & 1] >= pinLimit)
             continue;
+        FXCG_CRUMB(FXCG_STEP_PIN_PAGE, page);
         if (!Fxcg_RomFetch(page, true))
             return false;
         pinned[page & 1]++;
+#ifdef TMC_FXCG_BOOTLOG
+        FXCG_CRUMBS->pinned = pinned[0] + pinned[1];
+#endif
         if ((pinned[0] + pinned[1]) % 8 == 1)
             BOOTLOG("rom: pinned %u pages (last %u)", pinned[0] + pinned[1], (unsigned)page);
     }
+    FXCG_CRUMB(FXCG_STEP_PINNED_ALL, pinned[0] + pinned[1]);
     BOOTLOG("rom: baseline done, pinned %u+%u", pinned[0], pinned[1]);
 #endif
     gRomData = (unsigned char*)(uintptr_t)FXCG_ROM_WINDOW;
