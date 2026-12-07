@@ -42,6 +42,10 @@ void Fxcg_Update(void) {
 
 #include <stdarg.h>
 #include <stdio.h>
+/* In fxcg_rom.c; weak so builds without the pager still link. */
+void Fxcg_RomPakSuspend(void) __attribute__((weak));
+void Fxcg_RomPakResume(void) __attribute__((weak));
+
 void Fxcg_BootLog(const char* fmt, ...) {
 #ifdef TMC_FXCG_BOOTLOG
     char line[160];
@@ -54,11 +58,15 @@ void Fxcg_BootLog(const char* fmt, ...) {
     if (n > (int)sizeof(line) - 2)
         n = sizeof(line) - 2;
     line[n++] = '\n';
+    if (Fxcg_RomPakSuspend)
+        Fxcg_RomPakSuspend();
     FILE* f = fopen("/PICORI.LOG", "a");
     if (f) {
         fwrite(line, 1, (size_t)n, f);
         fclose(f);
     }
+    if (Fxcg_RomPakResume)
+        Fxcg_RomPakResume();
 #else
     (void)fmt;
 #endif

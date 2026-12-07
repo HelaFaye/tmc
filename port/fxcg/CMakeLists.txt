@@ -121,10 +121,10 @@ if(TMC_FXCG_PPU_BENCH)
 endif()
 if(TMC_FXCG_D1_PAGER)
     target_compile_definitions(picori PRIVATE TMC_FXCG_D1_PAGER=1)
+    target_include_directories(picori PRIVATE ${CGLINK_DIR}/include)
 endif()
 if(TMC_FXCG_BOOTLOG)
     target_compile_definitions(picori PRIVATE TMC_FXCG_BOOTLOG=1)
-    target_include_directories(picori PRIVATE ${CGLINK_DIR}/include)
 endif()
 target_include_directories(picori PRIVATE
     ${TMC_ROOT}/include ${TMC_GENERATED} ${TMC_ROOT}/port ${TMC_ROOT}
