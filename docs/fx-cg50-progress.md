@@ -132,7 +132,16 @@ reads at start). `_srom` now covers the `.data`/`.ilram` load images, which
 the boot log did not compile (cglink include tied to the log option):
 fixed. The emulator's interrupt-vector timing had to be fixed for the world
 switches (see `fx-cg50-findings.md`); D1-PAK-PROBE passes there again.
-Hardware result pending.
+
+Hardware, OS 3.20.0202, add-in from commit 8a5aa6a7c, whole-ROM pak:
+start-up now completes (`rom: baseline done, pinned 132+132`, `ROM window
+ready`, `Port_LoadRom done`, `timer started, entering AgbMain`), the first
+time on hardware. No frame was logged after that; whether it hung or reset
+is not yet known. In the emulator (`--fs` now serves the write syscalls too)
+the same boot-log build creates `tmc.sav`, logs frames 1-60 (266 fetches,
+2 page faults by frame 1) and renders the intro's sword screen. Breadcrumbs
+now also record each OS-world call (function address) and each page fault
+(page), to place the hardware stop.
 
 ### 2026-11-25: big-endian validation of the calculator configuration
 

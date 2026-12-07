@@ -47,9 +47,11 @@ emulation. Update with every finding.
 - No OS interrupt handlers: interrupts that arrive while the OS VBR
   (0x80020f00) is installed are dropped and counted
   (`os_world_irqs_dropped`); the real OS would service them.
-- No OS file system: the extension's `--fs DIR` now serves the BFile
-  syscalls gint uses (read-only), so the pager's pak reads run in CI. Real
-  storage timing, fragmented files and write paths are still not modelled.
+- No OS file system: the extension's `--fs DIR` serves the BFile syscalls
+  gint uses, reads and Fugue-style writes (Create, Remove, Rename, Write),
+  confined to DIR, so the pager's pak reads, the boot log and save files
+  run in the emulator. Real storage timing, flash wear and fragmented files
+  are not modelled.
 
 ## Port pitfalls found (big-endian / 32-bit)
 

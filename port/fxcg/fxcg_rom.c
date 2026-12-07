@@ -382,6 +382,7 @@ static void InvalidatePage(uint32_t page) {
 void Fxcg_RomServiceFault(void) {
     uint32_t page = fxcg_rom_save.page;
     sStats.upcalls++;
+    FXCG_CRUMB(FXCG_STEP_FAULT, page);
     if (!Fxcg_RomFetch(page, false)) {
         Fxcg_ShowMessage("Picori: cannot read the ROM.", sError);
         exit(1);

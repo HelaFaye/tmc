@@ -79,13 +79,15 @@ void mmuRaiseMiss(void) {
     cpu.reg.PC = cpu.reg.VBR + 0x400;
 }
 
-/* ---- --fs DIR: the OS file syscalls gint's fopen/fread/fseek use ----
- * Paths arrive as UTF-16 "\\\\fls0\\NAME"; NAME is opened in DIR on the
- * host, read-only. Enough for the D1 pak test; writes are refused. */
+/* ---- --fs DIR: the OS file syscalls gint's stdio uses ----
+ * Paths arrive as UTF-16 "\\\\fls0\\NAME"; NAME (base name only) is
+ * served from DIR on the host. Reads, and the write side Picori's boot log
+ * and save files use (Create, Remove, Rename, Write), Fugue semantics:
+ * files start empty and grow. Folders are refused. */
 const char* mmuFsDir;
 #define FS_MAX 8
 static FILE* sFsFile[FS_MAX];
-static u32 sFsReads, sFsBytes;
+static u32 sFsReads, sFsBytes, sFsWrites;
 
 static int FsHostPath(u32 guest, char* out, size_t cap) {
     char name[256];
@@ -141,14 +143,14 @@ static int FsSyscall(u32 id, u32* result) {
     case 0x1dba: /* FindClose */
         *result = 0;
         return 1;
-    case 0x1da3: { /* Open(path, mode) */
-        if ((cpu.reg.r5 & 0x02) || !FsHostPath(cpu.reg.r4, path, sizeof(path))) {
+    case 0x1da3: { /* Open(path, mode): 1 read, 2 write, 3 both */
+        if (!FsHostPath(cpu.reg.r4, path, sizeof(path))) {
             *result = (u32)-1;
             return 1;
         }
         for (int i = 0; i < FS_MAX; i++)
             if (!sFsFile[i]) {
-                sFsFile[i] = fopen(path, "rb");
+                sFsFile[i] = fopen(path, (cpu.reg.r5 & 0x02) ? "r+b" : "rb");
                 *result = sFsFile[i] ? (u32)i : (u32)-1;
                 return 1;
             }
@@ -195,6 +197,53 @@ static int FsSyscall(u32 id, u32* result) {
         *result = done;
         return 1;
     }
+    case 0x1dae: { /* Create(path, type, int* size) */
+        if (cpu.reg.r5 != 1 || !FsHostPath(cpu.reg.r4, path, sizeof(path))) {
+            *result = (u32)-2; /* BFile_IllegalParam: folders not served */
+            return 1;
+        }
+        FILE* t = fopen(path, "rb");
+        if (t) {
+            fclose(t);
+            *result = (u32)-13; /* BFile_EntryAlreadyExists */
+            return 1;
+        }
+        t = fopen(path, "wb");
+        u32 size = cpu.reg.r6 ? readMemory(cpu.reg.r6, 4) : 0;
+        for (u32 i = 0; t && i < size; i++)
+            fputc(0xff, t); /* CASIOWIN-style fixed size: erased flash */
+        if (t)
+            fclose(t);
+        sFsWrites++;
+        *result = t ? 0 : (u32)-1;
+        return 1;
+    }
+    case 0x1db4: /* Remove(path) */
+        *result = (FsHostPath(cpu.reg.r4, path, sizeof(path)) && remove(path) == 0) ? 0 : (u32)-1;
+        sFsWrites++;
+        return 1;
+    case 0x1db3: { /* Rename(old, new) */
+        char to[512];
+        *result = (FsHostPath(cpu.reg.r4, path, sizeof(path)) && FsHostPath(cpu.reg.r5, to, sizeof(to)) &&
+                   rename(path, to) == 0)
+                      ? 0
+                      : (u32)-1;
+        sFsWrites++;
+        return 1;
+    }
+    case 0x1daf: { /* Write(fd, buf, size) -> bytes written (Fugue) */
+        if (!f) {
+            *result = (u32)-1;
+            return 1;
+        }
+        u32 buf = cpu.reg.r5, size = cpu.reg.r6, done = 0;
+        while (done < size && fputc((int)readMemory(buf + done, 1), f) != EOF)
+            done++;
+        fflush(f);
+        sFsWrites++;
+        *result = done;
+        return 1;
+    }
     default:
         if (id >= 0x1da0 && id <= 0x1dc0) {
             printf("D1_EMU: unsupported file syscall %#x\n", id);
@@ -233,8 +282,8 @@ bool mmuSpecialWrite(u32 address, u32 value) {
     }
     if (address == 0xfffff004u) { /* test done port */
         mmuDone = 0x100u | (value & 0xFFu);
-        printf("D1_EMU_STATS misses=%u os_maps=%u fs_reads=%u fs_bytes=%u os_world_irqs_dropped=%u\n", sMisses, sMaps,
-               sFsReads, sFsBytes, sOsWorldIrqs);
+        printf("D1_EMU_STATS misses=%u os_maps=%u fs_reads=%u fs_bytes=%u fs_writes=%u os_world_irqs_dropped=%u\n",
+               sMisses, sMaps, sFsReads, sFsBytes, sFsWrites, sOsWorldIrqs);
         return true;
     }
     return false;

@@ -138,8 +138,12 @@ static void DumpCrumbs(void) {
     if (c->magic != FXCG_CRUMBS_MAGIC) {
         Fxcg_BootLog("crumbs: none from a previous run (magic %08X)", (unsigned)c->magic);
     } else {
-        Fxcg_BootLog("crumbs: previous run step=%u arg=%08X pinned=%u pakreads=%u frames=%u tlbmisses=%u",
-                     (unsigned)c->step, (unsigned)c->arg, (unsigned)c->pinned, (unsigned)c->ioCount,
+        static const char* const kStep[] = { "?", "boot", "pin-page", "pak-seek", "pak-read", "pak-done",
+                                             "inflate", "inflate-done", "log-write", "log-done", "pinned-all",
+                                             "load-rom", "game", "os-call", "fault" };
+        uint32_t st = c->step < sizeof(kStep) / sizeof(kStep[0]) ? c->step : 0;
+        Fxcg_BootLog("crumbs: previous run step=%u(%s) arg=%08X pinned=%u pakreads=%u frames=%u tlbmisses=%u",
+                     (unsigned)c->step, kStep[st], (unsigned)c->arg, (unsigned)c->pinned, (unsigned)c->ioCount,
                      (unsigned)c->frames, (unsigned)c->tlbCount);
         uint32_t n = c->tlbCount < FXCG_CRUMBS_RING ? c->tlbCount : FXCG_CRUMBS_RING;
         for (uint32_t i = n; i > 0; i--) { /* oldest first */
