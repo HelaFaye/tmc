@@ -135,9 +135,14 @@ extern char rxbss[], sxbss[];
  * then re-arm them. Only P2 accesses, before anything else runs. */
 static void DumpCrumbs(void) {
     volatile FxcgCrumbs* c = FXCG_CRUMBS;
-    if (c->magic != FXCG_CRUMBS_MAGIC) {
+    /* A restart that briefly drops DRAM power can flip a few bits (seen on
+     * hardware: 43124D42 for 43524D42), so a near miss is still dumped. */
+    unsigned flipped = (unsigned)__builtin_popcount(c->magic ^ FXCG_CRUMBS_MAGIC);
+    if (flipped > 6) {
         Fxcg_BootLog("crumbs: none from a previous run (magic %08X)", (unsigned)c->magic);
     } else {
+        if (flipped)
+            Fxcg_BootLog("crumbs: magic %08X has %u flipped bits; values below may too", (unsigned)c->magic, flipped);
         static const char* const kStep[] = { "?", "boot", "pin-page", "pak-seek", "pak-read", "pak-done",
                                              "inflate", "inflate-done", "log-write", "log-done", "pinned-all",
                                              "load-rom", "game", "os-call", "fault" };
