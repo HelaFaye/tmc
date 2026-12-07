@@ -21,6 +21,12 @@
  * D1-PAGER-PROBE hardware test. */
 #include "fxcg_rom.h"
 #include "fxcg_crumbs.h"
+#ifdef FXCG_ROM_HOST
+#define OS_CALL(fn, arg) fn(arg)
+#else
+#include "fxcg_os.h"
+#define OS_CALL(fn, arg) Fxcg_OsCall(fn, arg)
+#endif
 
 #include <fcntl.h>
 #include <stdio.h>
@@ -70,26 +76,6 @@ static char sErrorBuf[64];
 
 /* ---- page source: Picori.pak (PCPK v1, scripts/fxcg/build_page_pak.py) ---- */
 static int sPak = -1;
-static const char* sPakPath;
-static bool sPakSuspended;
-
-/* The boot log appends to a file in storage memory. Writing flash while
- * the pak is open for reading is suspected of resetting the fx-CG50, so
- * Fxcg_BootLog closes the pak around each write. */
-void Fxcg_RomPakSuspend(void) {
-    if (sPak >= 0) {
-        close(sPak);
-        sPak = -1;
-        sPakSuspended = true;
-    }
-}
-
-void Fxcg_RomPakResume(void) {
-    if (sPakSuspended && sPakPath) {
-        sPak = open(sPakPath, O_RDONLY);
-        sPakSuspended = false;
-    }
-}
 static uint32_t sRomSize = ROM_PAGES * PAGE_SIZE;
 static uint32_t sDataStart;
 static uint16_t sSlot[ROM_PAGES]; /* ROM page -> pak slot, or NO_PAGE */
@@ -123,22 +109,33 @@ static bool Fail(const char* message) {
  * aligned power-of-two reads (SYSRAM-IO) never did. */
 static uint8_t* sScratch; /* PAGE_SIZE + 8 bytes, gint heap */
 
+/* One lseek + read, in the OS world (fxcg_os.h). */
+struct PakIo {
+    uint32_t pos, len;
+    int got;
+};
+
+static int PakIoOs(void* p) {
+    struct PakIo* io = p;
+    io->got = -1;
+    if (lseek(sPak, (off_t)io->pos, SEEK_SET) == (off_t)io->pos)
+        io->got = (int)read(sPak, sScratch, io->len);
+    return io->got;
+}
+
 static bool PakRead(uint32_t pos, void* dst, uint32_t len) {
     uint8_t* out = (uint8_t*)dst;
     while (len) {
         uint32_t aligned = pos & ~3u, skip = pos - aligned;
         uint32_t chunk = len < PAGE_SIZE ? len : PAGE_SIZE;
-        uint32_t total = (skip + chunk + 3u) & ~3u;
+        struct PakIo io = { aligned, (skip + chunk + 3u) & ~3u, -1 };
 #ifdef TMC_FXCG_BOOTLOG
         FXCG_CRUMBS->ioCount++;
 #endif
-        FXCG_CRUMB(FXCG_STEP_PAK_SEEK, aligned);
-        if (lseek(sPak, (off_t)aligned, SEEK_SET) != (off_t)aligned)
-            return false;
-        FXCG_CRUMB(FXCG_STEP_PAK_READ, total);
-        ssize_t got = read(sPak, sScratch, total);
-        FXCG_CRUMB(FXCG_STEP_PAK_DONE, got);
-        if (got < (ssize_t)(skip + chunk)) /* the last word may run past EOF */
+        FXCG_CRUMB(FXCG_STEP_PAK_READ, aligned);
+        OS_CALL(PakIoOs, &io);
+        FXCG_CRUMB(FXCG_STEP_PAK_DONE, io.got);
+        if (io.got < (int)(skip + chunk)) /* the last word may run past EOF */
             return false;
         memcpy(out, sScratch + skip, chunk);
         out += chunk;
@@ -148,14 +145,36 @@ static bool PakRead(uint32_t pos, void* dst, uint32_t len) {
     return true;
 }
 
+static int PakOpenOs(void* path) {
+    return open((const char*)path, O_RDONLY);
+}
+
+/* Sequential reader for the pak index: PAGE_SIZE-byte refills, so opening
+ * the pak costs a few world switches instead of one per entry. */
+static uint8_t* sIdxBuf; /* sPacked, before any page is read */
+static uint32_t sIdxPos, sIdxLen, sIdxEnd;
+
+static bool IdxRead(uint32_t pos, uint8_t* dst, uint32_t len) {
+    if (pos < sIdxPos || pos + len > sIdxPos + sIdxLen) {
+        uint32_t n = sIdxEnd > pos ? sIdxEnd - pos : 0;
+        if (n > PAGE_SIZE)
+            n = PAGE_SIZE;
+        if (n < len || !PakRead(pos, sIdxBuf, n))
+            return false;
+        sIdxPos = pos;
+        sIdxLen = n;
+    }
+    memcpy(dst, sIdxBuf + (pos - sIdxPos), len);
+    return true;
+}
+
 bool Fxcg_RomOpenPak(const char* path) {
     uint8_t h[28];
     if (!sScratch)
         sScratch = malloc(PAGE_SIZE + 8);
     if (!sScratch)
         return Fail("Out of memory for the pak reader.");
-    sPakPath = path;
-    sPak = open(path, O_RDONLY);
+    sPak = OS_CALL(PakOpenOs, (void*)path);
     if (sPak < 0)
         return Fail("Picori.pak not found in storage memory.");
     if (!PakRead(0, h, sizeof(h)) || memcmp(h, "PCPK", 4) != 0 || Le16(h + 4) != 1 ||
@@ -173,9 +192,12 @@ bool Fxcg_RomOpenPak(const char* path) {
     if (!sPacked || !sOffset || !sStored || !sBaseline)
         return Fail("Out of memory for the pak index.");
     memset(sSlot, 0xFF, sizeof(sSlot));
+    sIdxBuf = sPacked;
+    sIdxPos = sIdxLen = 0;
+    sIdxEnd = 28 + pages * 8 + baseline * 2;
     for (uint32_t i = 0; i < pages; i++) {
         uint8_t e[8];
-        if (!PakRead(28 + i * 8, e, 8))
+        if (!IdxRead(28 + i * 8, e, 8))
             return Fail("Picori.pak is truncated.");
         uint16_t romPage = Le16(e);
         if (romPage >= ROM_PAGES || Le16(e + 2) > PAGE_SIZE)
@@ -186,7 +208,7 @@ bool Fxcg_RomOpenPak(const char* path) {
     }
     for (uint32_t i = 0; i < baseline; i++) {
         uint8_t e[2];
-        if (!PakRead(28 + pages * 8 + i * 2, e, 2) || Le16(e) >= pages)
+        if (!IdxRead(28 + pages * 8 + i * 2, e, 2) || Le16(e) >= pages)
             return Fail("Picori.pak has a bad baseline.");
         sBaseline[i] = Le16(e);
     }

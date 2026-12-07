@@ -23,6 +23,12 @@ bool mmuSyscall(void);
 void mmuRaiseMiss(void);
 /* Whether a pending interrupt must wait (BL set, or IMASK 15). */
 bool mmuInterruptsHeld(void);
+/* The vector to deliver a pending event to, or 0 to drop it. Interrupts
+ * use the VBR in force at delivery, as on hardware (casio-emu computes it
+ * when the event is raised). Interrupts that reach the emulator's empty
+ * "OS" VBR (gint_world_switch() installs it around file syscalls) are
+ * dropped: the real OS would service them. */
+u32 mmuDeliveryVector(u32 vector, bool isException);
 
 /* Provided by the patched tlb.c. */
 int utlbFind4k(u32 va, u32 *pa);

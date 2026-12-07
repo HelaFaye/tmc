@@ -51,10 +51,13 @@ SECTIONS
 	/* First address to be mapped to ROM */
 	_brom = ORIGIN(rom);
 	/* Size of ROM mappings */
-	/* Up to the end of .rodata: summing SIZEOFs missed the alignment
-	   padding between sections, leaving the last bytes of .rodata
-	   outside what the TLB-miss handler maps. */
-	_srom = ADDR(.rodata) + SIZEOF(.rodata) - ORIGIN(rom);
+	/* Up to the end of the whole image in ROM, load images included:
+	   gint_world_switch() re-copies .ilram (and .xyram) from their load
+	   addresses after every OS call, and those sit past .rodata. Summing
+	   SIZEOFs also missed the alignment padding between sections. */
+	_srom = MAX(ADDR(.rodata) + SIZEOF(.rodata),
+	        MAX(LOADADDR(.data) + SIZEOF(.data),
+	            LOADADDR(.ilram) + SIZEOF(.ilram))) - ORIGIN(rom);
 
 	/* Machine code going to ROM:
 	   - Entry function (.text.entry)

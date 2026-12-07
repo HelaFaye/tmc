@@ -87,6 +87,7 @@ set(PICORI_PORT_SOURCES
     # The calculator platform.
     fxcg_libc.c
     fxcg_main.c
+    fxcg_os.c
     fxcg_rom.c
     fxcg_stubs.c
     fxcg_sys.c
@@ -316,7 +317,7 @@ if(TMC_FXCG_D1_PAGER_PROBE)
     add_executable(fxcg_d1_pager_probe
         ${TMC_ROOT}/tests/fxcg50-d1-pager-probe/d1_pager_probe.c
         ${TMC_ROOT}/tests/fxcg50-d1-pager-probe/d1_pager_regs.S
-        fxcg_rom.c fxcg_tlbh.S fxcg_p2_tlb.S)
+        fxcg_os.c fxcg_rom.c fxcg_tlbh.S fxcg_p2_tlb.S)
     target_compile_options(fxcg_d1_pager_probe PRIVATE
         -Os -m4a-nofpu -std=gnu11 -fno-freestanding
         -ffunction-sections -fdata-sections -w)
@@ -342,7 +343,7 @@ if(TMC_FXCG_D1_PAGER_PROBE)
     add_executable(fxcg_d1_pak_probe
         ${TMC_ROOT}/tests/fxcg50-d1-pager-probe/d1_pager_probe.c
         ${TMC_ROOT}/tests/fxcg50-d1-pager-probe/d1_pager_regs.S
-        fxcg_rom.c fxcg_tlbh.S fxcg_p2_tlb.S ${CGLINK_DIR}/src/inflate.c)
+        fxcg_os.c fxcg_rom.c fxcg_tlbh.S fxcg_p2_tlb.S ${CGLINK_DIR}/src/inflate.c)
     target_compile_options(fxcg_d1_pak_probe PRIVATE
         -Os -m4a-nofpu -std=gnu11 -fno-freestanding
         -ffunction-sections -fdata-sections -w)

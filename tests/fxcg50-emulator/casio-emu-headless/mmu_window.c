@@ -224,6 +224,8 @@ bool mmuSyscall(void) {
     return true;
 }
 
+static unsigned sOsWorldIrqs; /* interrupts dropped in the OS world */
+
 bool mmuSpecialWrite(u32 address, u32 value) {
     if (address >= 0xf6000000u && address <= 0xf70fffffu) {
         utlbArrayWrite(address, value);
@@ -231,10 +233,21 @@ bool mmuSpecialWrite(u32 address, u32 value) {
     }
     if (address == 0xfffff004u) { /* test done port */
         mmuDone = 0x100u | (value & 0xFFu);
-        printf("D1_EMU_STATS misses=%u os_maps=%u fs_reads=%u fs_bytes=%u\n", sMisses, sMaps, sFsReads, sFsBytes);
+        printf("D1_EMU_STATS misses=%u os_maps=%u fs_reads=%u fs_bytes=%u os_world_irqs_dropped=%u\n", sMisses, sMaps,
+               sFsReads, sFsBytes, sOsWorldIrqs);
         return true;
     }
     return false;
+}
+
+u32 mmuDeliveryVector(u32 vector, bool isException) {
+    if (!mmuWindowActive || isException)
+        return vector;
+    if (cpu.reg.VBR == 0x80020f00u) { /* casio-emu's initial (OS) VBR */
+        sOsWorldIrqs++;
+        return 0;
+    }
+    return cpu.reg.VBR + 0x600;
 }
 
 bool mmuInterruptsHeld(void) {

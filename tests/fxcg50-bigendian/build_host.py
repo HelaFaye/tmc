@@ -17,7 +17,7 @@ import sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 FXCG = os.path.join(ROOT, "port", "fxcg")
-GINT_ONLY = {"fxcg_sys.c", "fxcg_libc.c", "fxcg_rom.c", "fxcg_ppu_bench.c"}
+GINT_ONLY = {"fxcg_sys.c", "fxcg_libc.c", "fxcg_os.c", "fxcg_rom.c", "fxcg_ppu_bench.c"}
 
 
 def sources():

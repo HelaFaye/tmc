@@ -1,6 +1,7 @@
 /* fx-CG50 frontend, gint side: keyboard, display, 60 Hz timer and main(). */
 #include "fxcg_sys.h"
 #include "fxcg_crumbs.h"
+#include "fxcg_os.h"
 
 #include <gint/clock.h>
 #include <gint/cpu.h>
@@ -43,9 +44,22 @@ void Fxcg_Update(void) {
 
 #include <stdarg.h>
 #include <stdio.h>
-/* In fxcg_rom.c; weak so builds without the pager still link. */
-void Fxcg_RomPakSuspend(void) __attribute__((weak));
-void Fxcg_RomPakResume(void) __attribute__((weak));
+#ifdef TMC_FXCG_BOOTLOG
+struct LogLine {
+    const char* text;
+    int len;
+};
+
+static int AppendLogOs(void* p) {
+    struct LogLine* l = p;
+    FILE* f = fopen("/PICORI.LOG", "a");
+    if (!f)
+        return -1;
+    fwrite(l->text, 1, (size_t)l->len, f);
+    fclose(f);
+    return 0;
+}
+#endif
 
 void Fxcg_BootLog(const char* fmt, ...) {
 #ifdef TMC_FXCG_BOOTLOG
@@ -61,15 +75,8 @@ void Fxcg_BootLog(const char* fmt, ...) {
     line[n++] = '\n';
     uint32_t step = FXCG_CRUMBS->step, arg = FXCG_CRUMBS->arg;
     FXCG_CRUMB(FXCG_STEP_LOG_WRITE, n);
-    if (Fxcg_RomPakSuspend)
-        Fxcg_RomPakSuspend();
-    FILE* f = fopen("/PICORI.LOG", "a");
-    if (f) {
-        fwrite(line, 1, (size_t)n, f);
-        fclose(f);
-    }
-    if (Fxcg_RomPakResume)
-        Fxcg_RomPakResume();
+    struct LogLine l = { line, n };
+    Fxcg_OsCall(AppendLogOs, &l);
     FXCG_CRUMB(step, arg); /* back to what the caller was doing */
 #else
     (void)fmt;

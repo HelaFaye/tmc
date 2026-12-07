@@ -34,8 +34,8 @@ typedef struct {
 enum {
     FXCG_STEP_BOOT = 1,
     FXCG_STEP_PIN_PAGE,    /* arg = ROM page */
-    FXCG_STEP_PAK_SEEK,    /* arg = pak position */
-    FXCG_STEP_PAK_READ,    /* arg = bytes */
+    FXCG_STEP_PAK_SEEK,    /* unused */
+    FXCG_STEP_PAK_READ,    /* arg = pak position (lseek + read) */
     FXCG_STEP_PAK_DONE,    /* arg = bytes read */
     FXCG_STEP_INFLATE,     /* arg = frame address */
     FXCG_STEP_INFLATE_DONE,

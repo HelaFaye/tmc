@@ -36,6 +36,8 @@ splice(interpreter.c "    if (cpu.interruptPending && !cpu.isBranchDelaySlot) {"
     "    if (cpu.interruptPending && !cpu.isBranchDelaySlot && !mmuInterruptsHeld()) {")
 splice(interpreter.c "    // TODO: Check alignment\n    u16 instr = readMemory2Quick(cpu.reg.PC);"
     "    if (mmuWindowActive) {\n      if (cpu.reg.PC == 0x80020070 && mmuSyscall()) continue;\n      mmuInstrPC = cpu.reg.PC;\n      mmuInSlot = cpu.branchDelayDone;\n      if (setjmp(mmuFaultJmp)) { mmuRaiseMiss(); continue; }\n    }\n    // TODO: Check alignment\n    u16 instr = readMemory2Quick(cpu.reg.PC);")
+splice(interpreter.c "      handleInterrupt(cpu.interruptCode, cpu.interruptVector, cpu.interruptIsException);"
+    "      u32 mmuVector = mmuDeliveryVector(cpu.interruptVector, cpu.interruptIsException);\n      if (mmuVector) handleInterrupt(cpu.interruptCode, mmuVector, cpu.interruptIsException);")
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/tlb_append.c.in" TLB_APPEND)
 file(APPEND "${EMU_SRC}/hardware/tlb/tlb.c" "${TLB_APPEND}")
 set(CASIO_EMU_SOURCE "${CMAKE_BINARY_DIR}/emu")

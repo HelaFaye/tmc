@@ -55,6 +55,13 @@
 #include <unistd.h>
 #endif
 
+#ifdef TMC_FXCG
+/* fx-CG50: storage access must run in the OS world (port/fxcg/fxcg_os.h).
+ * Each entry point that touches files re-enters itself through
+ * Fxcg_OsCall when called from the gint world. */
+#include "fxcg/fxcg_os.h"
+#endif
+
 #define EEPROM_SIZE 8192                           /* 8 KB */
 #define EEPROM_BLOCK 8                             /* 8 bytes per block */
 #define EEPROM_BLOCKS (EEPROM_SIZE / EEPROM_BLOCK) /* 1024 */
@@ -433,7 +440,22 @@ static void ResolveRegionDefaultPath(void) {
 }
 #endif
 
+#ifdef TMC_FXCG
+static void LoadEepromFile(void);
+static int LoadEepromFileOs(void* unused) {
+    (void)unused;
+    LoadEepromFile();
+    return 0;
+}
+#endif
+
 static void LoadEepromFile(void) {
+#ifdef TMC_FXCG
+    if (!Fxcg_InOsWorld()) {
+        Fxcg_OsCall(LoadEepromFileOs, NULL);
+        return;
+    }
+#endif
     int legacyRamOrder = 0;
 #ifdef MULTI_REGION
     ResolveRegionDefaultPath();
@@ -515,9 +537,23 @@ static void LoadEepromFile(void) {
     }
 }
 
+#ifdef TMC_FXCG
+static int FlushEepromFileOs(void* unused) {
+    (void)unused;
+    FlushEepromFile();
+    return 0;
+}
+#endif
+
 static void FlushEepromFile(void) {
     if (!sEepromDirty)
         return;
+#ifdef TMC_FXCG
+    if (!Fxcg_InOsWorld()) {
+        Fxcg_OsCall(FlushEepromFileOs, NULL);
+        return;
+    }
+#endif
     if (WriteEepromAtomic(sActivePath)) {
         sEepromDirty = 0;
         if (sFlushFailedLast) {
@@ -680,7 +716,25 @@ int Port_Save_SaveAsProfile(const char* path) {
 /* List `tmc.sav` and `tmc_*.sav` files in cwd. Caller passes a fixed-
  * size [count][SAVE_FILENAME_MAX] char buffer; we fill up to `max` entries
  * and return the count written. Order is filesystem-defined. */
+#ifdef TMC_FXCG
+int Port_Save_ListProfiles(char out[][SAVE_FILENAME_MAX], int max);
+struct ListProfilesArgs {
+    char (*out)[SAVE_FILENAME_MAX];
+    int max;
+};
+static int ListProfilesOs(void* p) {
+    struct ListProfilesArgs* a = p;
+    return Port_Save_ListProfiles(a->out, a->max);
+}
+#endif
+
 int Port_Save_ListProfiles(char out[][SAVE_FILENAME_MAX], int max) {
+#ifdef TMC_FXCG
+    if (!Fxcg_InOsWorld()) {
+        struct ListProfilesArgs a = { out, max };
+        return Fxcg_OsCall(ListProfilesOs, &a);
+    }
+#endif
     int n = 0;
 #ifdef _WIN32
     WIN32_FIND_DATAA fd;

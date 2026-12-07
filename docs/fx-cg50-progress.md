@@ -114,6 +114,26 @@ no `URB`/`URC` policy has been selected, and `Fxcg_RomInit()` remains fail-close
 
 ## Log
 
+### 2026-12-07: hardware resets traced to BFile calls outside the OS world
+
+Picori (pager build, whole-ROM pak) reset the fx-CG50 during baseline
+pinning, at a different page each run (65, 105-113, 193-225), with and
+without the boot log. Boot-log builds now keep reset breadcrumbs in the top
+64 KiB of upper DRAM, written through P2 (`port/fxcg/fxcg_crumbs.h`): the
+TLB-miss handler's last 16 misses and the loader's current step. They
+survived the reset and showed the last step was a boot-log file write, once
+before the pak was opened. gint's `<gint/bfile.h>` requires BFile calls to
+run under `gint_world_switch()`; the port called them directly. All storage
+access now goes through `Fxcg_OsCall` (`port/fxcg/fxcg_os.c`): the pak
+reader (one switch per lseek + read), pak open, the boot log and the save
+code's entry points. The pak index is read in 4 KiB blocks (about 500 fewer
+reads at start). `_srom` now covers the `.data`/`.ilram` load images, which
+`gint_world_switch()` re-copies after each call. The pager build without
+the boot log did not compile (cglink include tied to the log option):
+fixed. The emulator's interrupt-vector timing had to be fixed for the world
+switches (see `fx-cg50-findings.md`); D1-PAK-PROBE passes there again.
+Hardware result pending.
+
 ### 2026-11-25: big-endian validation of the calculator configuration
 
 `tests/fxcg50-bigendian` builds the calculator configuration of the game

@@ -11,6 +11,20 @@ emulation. Update with every finding.
 - Syscall 0x0C serves add-in page misses (gint's stock TLB path).
 - sysram 0x8c4e0000-0x8c800000 passes RAMCheck; 0x8c200000 hard-crashes.
 - Memory-mapped UTLB array access must run from P2, then SYNCO + ICBI.
+- **File I/O must run under `gint_world_switch()`.** gint 2.11 forwards
+  open/read/lseek/fopen/fwrite straight to the BFile syscalls from the gint
+  world, but `<gint/bfile.h>` says BFile cannot be used from within gint.
+  Doing it anyway resets the calculator at random, with no error screen:
+  Picori reset during pinning after 65, 105-113 and 193-225 pages on
+  different runs, with or without the boot log. Reset breadcrumbs (below)
+  placed two resets inside a boot-log write, one before the pak was even
+  open. Aligned unbuffered reads only lowered the rate. The small probes
+  that "passed" (SYSRAM-IO, D1-PAK-PROBE) were lucky, not safe. Fix:
+  `port/fxcg/fxcg_os.c` (`Fxcg_OsCall`), used for every storage access.
+- Upper DRAM survives these resets: breadcrumbs written through P2 at
+  0xac7f0000 were intact on the next start (`fxcg_crumbs.h`). Before the
+  first run that location held 0x01010101, so something other than Picori
+  writes there at times (not seen during reads by SYSRAM-IO).
 
 ## What emulators need to model (casio-emu gaps found)
 
@@ -26,6 +40,13 @@ emulation. Update with every finding.
   parity bugs in frame placement would pass in emulation.
 - sysram ranges the OS uses are not modelled: writes to 0x8c200000 work in
   emulation but crash hardware.
+- casio-emu computes an interrupt's vector (VBR + 0x600) when the event is
+  raised, not when it is delivered. An interrupt held across
+  `gint_world_switch()` then entered gint's handler blocks with the OS VBR
+  installed and crashed. The extension recomputes the vector at delivery.
+- No OS interrupt handlers: interrupts that arrive while the OS VBR
+  (0x80020f00) is installed are dropped and counted
+  (`os_world_irqs_dropped`); the real OS would service them.
 - No OS file system: the extension's `--fs DIR` now serves the BFile
   syscalls gint uses (read-only), so the pager's pak reads run in CI. Real
   storage timing, fragmented files and write paths are still not modelled.
