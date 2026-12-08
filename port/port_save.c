@@ -687,6 +687,13 @@ void Port_Save_BeginTransaction(void) {
     sSaveTxnDepth++;
 }
 
+/* Once per frame (fx-CG50 VBlankIntrWait): write out blocks the game
+ * wrote outside a save transaction. Elsewhere those flush immediately. */
+void Port_Save_FrameTick(void) {
+    if (sEepromDirty && sSaveTxnDepth == 0 && !sEepromWriteBlocked)
+        FlushEepromFile();
+}
+
 /* Returns 1 when everything the transaction wrote is durably on disk. A
  * write-blocked profile never reports success: the game must show the
  * save-failed path instead of believing a save it could not make. */
@@ -740,9 +747,15 @@ u16 EEPROMWrite0_8k_Check(u16 block, const u16* src) {
     sEepromDirty = 1;
 
     /* Flush immediately (crash safety) unless a save transaction is open —
-     * then the single flush happens at Port_Save_EndTransaction(). */
+     * then the single flush happens at Port_Save_EndTransaction(). On the
+     * calculator every flush rewrites the whole 8 KiB file in flash, and
+     * InitSaveData writes about 20 blocks at start-up: those flush once, at
+     * the next frame (Port_Save_FrameTick), so the storage memory does not
+     * fill with dead copies. */
+#ifndef TMC_FXCG
     if (sSaveTxnDepth == 0)
         FlushEepromFile();
+#endif
     return 0; /* success */
 }
 

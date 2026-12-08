@@ -135,6 +135,7 @@ if(TMC_FXCG_D1_PAGER)
 endif()
 if(TMC_FXCG_BOOTLOG)
     target_compile_definitions(picori PRIVATE TMC_FXCG_BOOTLOG=1)
+    target_sources(picori PRIVATE fxcg_panic.S)
 endif()
 target_include_directories(picori PRIVATE
     ${TMC_ROOT}/include ${TMC_GENERATED} ${TMC_ROOT}/port ${TMC_ROOT}

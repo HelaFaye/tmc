@@ -108,6 +108,10 @@ static unsigned sDrawTicks;
 
 /* The game calls this once per frame. */
 void VBlankIntrWait(void) {
+    /* Save blocks written outside a save transaction reach the file here,
+     * once per frame, not once per block (port_save.c). */
+    extern void Port_Save_FrameTick(void);
+    Port_Save_FrameTick();
 #ifdef TMC_FXCG_BOOTLOG
     {
         static unsigned sFrames;
@@ -156,6 +160,14 @@ void VBlankIntrWait(void) {
 #endif
     }
     port_hdma_vblank_reset();
+#ifdef FXCG_PANIC_SELFTEST
+    {
+        static unsigned sSelfTest;
+        extern void Fxcg_PanicStub(uint32_t code);
+        if (++sSelfTest == 5)
+            Fxcg_PanicStub(0x180); /* the emulator has no exceptions */
+    }
+#endif
     Fxcg_WaitVBlank();
     VBlankIntr();
 }
@@ -209,6 +221,18 @@ static void DumpCrumbs(void) {
         }
         Fxcg_BootLog("crumbs: end of previous run's log");
     }
+    if (c->panicMagic == FXCG_PANIC_MAGIC) {
+        /* fxcg_panic.S: the previous run crashed with an exception. */
+        Fxcg_BootLog("crumbs: CRASH code=%03X pc=%08X tea=%08X pr=%08X r15=%08X", (unsigned)c->panicCode,
+                     (unsigned)c->panicSpc, (unsigned)c->panicTea, (unsigned)c->panicPr, (unsigned)c->panicR15);
+        for (unsigned i = 0; i < FXCG_PANIC_STACK; i += 8)
+            Fxcg_BootLog("crumbs: stack+%02X %08X %08X %08X %08X %08X %08X %08X %08X", i * 4,
+                         (unsigned)c->panicStack[i], (unsigned)c->panicStack[i + 1], (unsigned)c->panicStack[i + 2],
+                         (unsigned)c->panicStack[i + 3], (unsigned)c->panicStack[i + 4],
+                         (unsigned)c->panicStack[i + 5], (unsigned)c->panicStack[i + 6],
+                         (unsigned)c->panicStack[i + 7]);
+    }
+    c->panicMagic = 0;
     for (unsigned i = 0; i < offsetof(FxcgCrumbs, log) / 4; i++)
         ((volatile uint32_t*)c)[i] = 0;
     c->magic = FXCG_CRUMBS_MAGIC;
@@ -216,10 +240,27 @@ static void DumpCrumbs(void) {
 }
 #endif
 
+#if defined(TMC_FXCG_BOOTLOG) && !defined(FXCG_ROM_HOST)
+#define FXCG_PANIC_RECORDER 1
+#include <gint/exc.h>
+/* fxcg_panic.S records the crash, then continues here for gint's screen. */
+extern GNORETURN void Fxcg_PanicStub(uint32_t code);
+GNORETURN void Fxcg_PanicTail(uint32_t code);
+GNORETURN void Fxcg_PanicTail(uint32_t code) {
+    gint_panic_set(NULL);
+    gint_panic(code);
+    for (;;) {
+    }
+}
+#endif
+
 int Fxcg_GameMain(void) {
     Fxcg_BootLog("== PICORI BOOT LOG ==");
 #ifdef TMC_FXCG_BOOTLOG
     DumpCrumbs();
+#endif
+#ifdef FXCG_PANIC_RECORDER
+    gint_panic_set(Fxcg_PanicStub);
 #endif
     memset(rxbss, 0, (size_t)sxbss);
     Fxcg_BootLog("bss cleared (%u bytes at %08X)", (unsigned)(size_t)sxbss, (unsigned)(uintptr_t)rxbss);

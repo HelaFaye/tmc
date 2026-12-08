@@ -21,6 +21,11 @@
  * The next start appends the ring to PICORI.LOG. Fits the 64 KiB area. */
 #define FXCG_LOG_RING 0xF000
 #define FXCG_LOG_MAGIC 0x4c4f4752 /* "LOGR" */
+/* After the log ring: what the CPU said when the game last crashed
+ * (fxcg_panic.S). Offsets are used from assembly. */
+#define FXCG_PANIC_OFF 0xF0A4      /* 164 + FXCG_LOG_RING */
+#define FXCG_PANIC_MAGIC 0x50414e43 /* "PANC" */
+#define FXCG_PANIC_STACK 32
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>
@@ -37,7 +42,16 @@ typedef struct {
     uint32_t logMagic; /* 156: FXCG_LOG_MAGIC when log[] is in use */
     uint32_t logBytes; /* 160: bytes appended to log[] (wraps) */
     char log[FXCG_LOG_RING]; /* 164: in-game boot-log lines, a ring */
+    uint32_t panicMagic;     /* FXCG_PANIC_OFF: FXCG_PANIC_MAGIC after a crash */
+    uint32_t panicCode;      /* +4: EXPEVT-style exception code */
+    uint32_t panicSpc;       /* +8: PC of the faulting instruction */
+    uint32_t panicTea;       /* +12: faulting data address */
+    uint32_t panicPr;        /* +16: return address at the fault */
+    uint32_t panicR15;       /* +20: stack pointer at the fault */
+    uint32_t panicStack[FXCG_PANIC_STACK]; /* +24: words from r15 up */
 } FxcgCrumbs;
+_Static_assert(__builtin_offsetof(FxcgCrumbs, panicMagic) == FXCG_PANIC_OFF, "fxcg_panic.S offsets");
+_Static_assert(sizeof(FxcgCrumbs) <= 0x10000, "crumbs fit the reserved 64 KiB");
 
 enum {
     FXCG_STEP_BOOT = 1,

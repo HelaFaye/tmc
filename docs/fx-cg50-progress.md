@@ -146,6 +146,26 @@ a failed migration backup). Those reasons, a refused write, and a
 successful load now go to the boot log. The migration backup is `tmc.bak`
 on the calculator (one dot, like `tmc.tmp`).
 
+### 2026-12-08: saving works; one write at start-up; crash recorder
+
+Hardware (OS 3.20.0202): after deleting the unrecognised `tmc.sav`, saving
+worked (`save: no tmc.sav, starting fresh`, then `save: wrote tmc.sav`). That
+start-up rewrote the 8 KiB file 19 times, once per block InitSaveData wrote;
+afterwards the add-in would not start until the MEMORY app's optimisation
+had run. Blocks written outside a save transaction now flush once per frame
+(`Port_Save_FrameTick` from `VBlankIntrWait`, calculator only). Emulator: a
+fresh start writes `tmc.sav` once (8,192 bytes) and the next start loads it.
+
+The same run crashed in the opening scene at frame ~5,105; its last TLB
+misses run through `gint_default_panic`, so it was a CPU exception. The log
+build now hands gint's panic to `fxcg_panic.S`, a stub in on-chip ILRAM (no
+TLB miss can overwrite SPC or TEA before it reads them). It stores the code,
+PC, fault address, PR, r15 and 32 stack words after the crumbs' log ring,
+then shows gint's screen; the next start logs `crumbs: CRASH ...`. Emulator
+self-test (`-DFXCG_PANIC_SELFTEST`, a direct call at frame 5, since the
+emulator has no exceptions): record written with code 180, PR inside
+`VBlankIntrWait` and the stack copied.
+
 ### 2026-12-08: hardware save refusal: tmc.sav not recognised
 
 Hardware log (OS 3.20.0202, `Picori-LOG.g3a` 1,187,888 bytes): `save: tmc.sav
