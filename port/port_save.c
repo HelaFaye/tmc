@@ -60,6 +60,11 @@
  * Each entry point that touches files re-enters itself through
  * Fxcg_OsCall when called from the gint world. */
 #include "fxcg/fxcg_os.h"
+/* Boot-log builds record save results (stderr goes nowhere there). */
+extern void Fxcg_BootLog(const char* fmt, ...) __attribute__((weak));
+#define SAVE_LOG(...) (Fxcg_BootLog ? Fxcg_BootLog(__VA_ARGS__) : (void)0)
+#else
+#define SAVE_LOG(...) ((void)0)
 #endif
 
 #define EEPROM_SIZE 8192                           /* 8 KB */
@@ -363,9 +368,27 @@ static int WriteEepromDiskOrder(FILE* f) {
  * file — never the truncated one that plain "wb" + fwrite produced (which
  * the next load treated as a blank save, silently wiping progress).
  * Returns 1 on success. */
+/* The temp file beside `path`. On the calculator its extension is
+ * replaced (tmc.sav -> tmc.tmp): one dot, as the OS's file names expect. */
+static int TempPathFor(const char* path, char* tmp, size_t size) {
+#ifdef TMC_FXCG
+    const char* slash = strrchr(path, '/');
+    const char* dot = strrchr(path, '.');
+    size_t stem = (dot && (!slash || dot > slash)) ? (size_t)(dot - path) : strlen(path);
+    if (stem + sizeof(".tmp") > size)
+        return 0;
+    /* Not "%.*s": the calculator's printf misreads the precision argument. */
+    memcpy(tmp, path, stem);
+    memcpy(tmp + stem, ".tmp", sizeof(".tmp"));
+    return 1;
+#else
+    return (size_t)snprintf(tmp, size, "%s.tmp", path) < size;
+#endif
+}
+
 static int WriteEepromAtomic(const char* path) {
     char tmp[SAVE_FILENAME_MAX + 8];
-    if ((size_t)snprintf(tmp, sizeof(tmp), "%s.tmp", path) >= sizeof(tmp))
+    if (!TempPathFor(path, tmp, sizeof(tmp)))
         return 0;
 
     FILE* f = fopen(tmp, "wb");
@@ -388,11 +411,23 @@ static int WriteEepromAtomic(const char* path) {
     if (fclose(f) != 0)
         ok = 0;
     if (!ok) {
+        SAVE_LOG("save: writing %s failed", tmp);
         remove(tmp);
         return 0;
     }
 
-#ifdef _WIN32
+#ifdef TMC_FXCG
+    /* The OS will not rename onto an existing file (BFile_Rename), so the
+     * old save goes first. Power lost between the two leaves only the
+     * complete temp file, which LoadEepromFile renames back into place. */
+    remove(path);
+    if (rename(tmp, path) != 0) {
+        SAVE_LOG("save: renaming %s to %s failed (errno %d); the new save stays in %s", tmp, path, errno, tmp);
+        return 0;
+    }
+    SAVE_LOG("save: wrote %s", path);
+    return 1;
+#elif defined(_WIN32)
     if (!MoveFileExA(tmp, path, MOVEFILE_REPLACE_EXISTING)) {
         remove(tmp);
         return 0;
@@ -461,6 +496,25 @@ static void LoadEepromFile(void) {
     ResolveRegionDefaultPath();
 #endif
     sEepromWriteBlocked = 0;
+#ifdef TMC_FXCG
+    {
+        /* A save interrupted between removing the old file and renaming
+         * the new one in (WriteEepromAtomic) left only the temp file. */
+        char tmp[SAVE_FILENAME_MAX + 8];
+        FILE* have = fopen(sActivePath, "rb");
+        if (have) {
+            fclose(have);
+        } else if (TempPathFor(sActivePath, tmp, sizeof(tmp)) && (have = fopen(tmp, "rb"))) {
+            fseek(have, 0, SEEK_END);
+            long size = ftell(have);
+            fclose(have);
+            if (size == EEPROM_SIZE) {
+                int rc = rename(tmp, sActivePath);
+                SAVE_LOG("save: recovered %s from %s (%s)", sActivePath, tmp, rc == 0 ? "ok" : "rename failed");
+            }
+        }
+    }
+#endif
     FILE* probe = fopen(sActivePath, "rb");
     if (!probe) {
         const int openError = errno;

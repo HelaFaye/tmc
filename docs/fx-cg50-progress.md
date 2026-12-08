@@ -114,6 +114,27 @@ no `URB`/`URC` policy has been selected, and `Fxcg_RomInit()` remains fail-close
 
 ## Log
 
+### 2026-12-08: saves failed: the OS will not rename onto an existing file
+
+Hardware, OS 3.20.0202, add-ins from commit bf068bccb: creating a save at
+file select failed (no reset). `WriteEepromAtomic` writes `tmc.sav.tmp`
+and renames it over `tmc.sav`; gint's `rename()` is `BFile_Rename`, which
+does not replace an existing file, so every save over an existing file
+failed and the temp file was removed (the old save stays intact). On
+TMC_FXCG the old file is now removed first, then the temp file is renamed
+in; a load that finds only the temp file (power lost between the two)
+renames it back. The temp name is `tmc.tmp` (one dot). The calculator's
+printf (fxlibc) misreads `%.*s`, which crashed the first version of this
+in the emulator; no other code uses it. Save results go to the boot log.
+`casio-emu-headless` now refuses a rename onto an existing file, as the OS
+does. Emulator: the recovery path renamed `tmc.tmp` back byte for byte; the
+write path needs button input the headless emulator lacks, so it is still
+to be confirmed on hardware.
+
+PPU bench on hardware (`-Os`, title, CLK F1, 60-frame window): PPU 186,976
+us (185,854-187,973): PREP 213, PAL 105, BG 77,617, OBJ 35,538, MIX 73,171;
+SCALE 14,944; LCD 11,061 us.
+
 ### 2026-12-08: OS file writes leave Picori's DRAM alone; OS calls logged
 
 SYSRAM-IO probe FORMAT=2 (commit 5d7666e5b, sha256 57c8d664...) on

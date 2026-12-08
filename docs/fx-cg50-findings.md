@@ -29,6 +29,8 @@ emulation. Update with every finding.
 - OS file writes (appends, 8 KiB rewrites, a 256 KiB write, removes)
   inside `gint_world_switch()` leave 0x8c4e0000-0x8c7fffff untouched
   (SYSRAM-IO probe FORMAT=2, 2026-12-08).
+- `rename()` (BFile_Rename) fails when the target exists: replace a file
+  by removing it first. fxlibc's printf misreads `%.*s`.
 - Upper DRAM survives these resets: breadcrumbs written through P2 at
   0xac7f0000 were intact on the next start (`fxcg_crumbs.h`). Before the
   first run that location held 0x01010101, so something other than Picori

@@ -223,11 +223,16 @@ static int FsSyscall(u32 id, u32* result) {
         sFsWrites++;
         return 1;
     case 0x1db3: { /* Rename(old, new) */
+        /* Like the OS, refuse to rename onto an existing file (POSIX
+           rename would replace it; Picori's saves relied on that). */
         char to[512];
+        FILE *exists = NULL;
         *result = (FsHostPath(cpu.reg.r4, path, sizeof(path)) && FsHostPath(cpu.reg.r5, to, sizeof(to)) &&
-                   rename(path, to) == 0)
+                   !(exists = fopen(to, "rb")) && rename(path, to) == 0)
                       ? 0
                       : (u32)-1;
+        if (exists)
+            fclose(exists);
         sFsWrites++;
         return 1;
     }
