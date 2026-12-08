@@ -114,6 +114,23 @@ no `URB`/`URC` policy has been selected, and `Fxcg_RomInit()` remains fail-close
 
 ## Log
 
+### 2026-12-08: title logo restored (live entities taken for deleted ones)
+
+Hardware, OS 3.20.0202, add-in from commit 8e94df1f1: Picori reached the
+title intro, the first gameplay on the calculator, at a very low frame rate.
+The logo was missing; the background, sword, PRESS START and copyright
+were drawn. The game marks a deleted entity with `prev = -1` and tests for
+it with `(intptr_t)prev < 0`, which holds on the GBA. On the calculator all
+RAM is at 0x8c000000, so every live entity's `prev` pointer is negative too:
+`ClearAllDeletedEntities` wiped the four `TITLE_SCREEN_OBJECT` entities the
+frame they were created (seen with the boot log's new title-state and
+entity lines, emulator against host). `src/entity.c` now compares with the
+exact marker on PC_PORT builds (`ENT_IS_DELETED`); GBA builds keep the sign
+test. This affected every entity, so gameplay past the title needed it as
+well. In the emulator the logo is drawn again (frame 400: four entities,
+`count=4`). Hardware result for the fixed build still to come; the low
+frame rate is not yet investigated.
+
 ### 2026-12-07: hardware resets traced to BFile calls outside the OS world
 
 Picori (pager build, whole-ROM pak) reset the fx-CG50 during baseline

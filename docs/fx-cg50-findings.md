@@ -78,6 +78,10 @@ emulation. Update with every finding.
 - Byte tables copied from the ROM into `u8[]` and cast to `u16*`
   (collision direction masks, slope bits, shape rows) have the same
   problem.
+- Pointers are negative as `intptr_t` on the calculator (RAM at
+  0x8c000000). The entity code's deleted test `(intptr_t)prev < 0` took
+  every live entity for a deleted one; any sign test of a pointer is wrong
+  there.
 - 32-bit: room.c mirrored entity fields to 64-bit-only offsets, writing
   past the end of a 32-bit entity.
 - ROM-only builds (calculator, TMC_ROM_ONLY) had no sprite animations:

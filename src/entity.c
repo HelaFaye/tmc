@@ -121,6 +121,16 @@ extern void sub_08017744(Entity*);
 extern void EnemyDetachFX(Entity*);
 
 void ClearDeletedEntity(Entity*);
+
+/* A deleted entity has prev == -1 until it is cleared. The original code
+ * tests for a negative pointer, which is right on the GBA, whose RAM is
+ * below 0x80000000. The fx-CG50 port's RAM is at 0x8c000000, so there every
+ * live entity would look deleted: compare with the exact marker instead. */
+#ifdef PC_PORT
+#define ENT_IS_DELETED(prev) ((prev) == (Entity*)(intptr_t)-1)
+#else
+#define ENT_IS_DELETED(prev) ((intptr_t)(prev) < 0)
+#endif
 extern void ram_ClearAndUpdateEntities(void);
 extern void ram_UpdateEntities(u32);
 
@@ -382,14 +392,14 @@ Entity* GetEmptyEntity() {
         int i;
         Entity* ent;
         ent = &gPlayerEntity.base;
-        if ((intptr_t)ent->prev < 0 && (ent->flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
+        if (ENT_IS_DELETED(ent->prev) && (ent->flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
             ent != gUpdateContext.current_entity) {
             ClearDeletedEntity(ent);
             return ent;
         }
         for (i = 0; i < MAX_AUX_PLAYER_ENTITIES; i++) {
             ent = &gAuxPlayerEntities[i].base;
-            if ((intptr_t)ent->prev < 0 && (ent->flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
+            if (ENT_IS_DELETED(ent->prev) && (ent->flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
                 ent != gUpdateContext.current_entity) {
                 ClearDeletedEntity(ent);
                 return ent;
@@ -397,7 +407,7 @@ Entity* GetEmptyEntity() {
         }
         for (i = 0; i < MAX_ENTITIES; i++) {
             ent = &gEntities[i].base;
-            if ((intptr_t)ent->prev < 0 && (ent->flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
+            if (ENT_IS_DELETED(ent->prev) && (ent->flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
                 ent != gUpdateContext.current_entity) {
                 ClearDeletedEntity(ent);
                 return ent;
@@ -408,7 +418,7 @@ Entity* GetEmptyEntity() {
     currentEnt = (GenericEntity*)&gPlayerEntity.base;
 
     do {
-        if ((intptr_t)currentEnt->base.prev < 0 && (currentEnt->base.flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
+        if (ENT_IS_DELETED(currentEnt->base.prev) && (currentEnt->base.flags & (ENT_UNUSED1 | ENT_UNUSED2)) &&
             (Entity*)currentEnt != gUpdateContext.current_entity) {
             ClearDeletedEntity(&currentEnt->base);
             return &currentEnt->base;
@@ -561,7 +571,7 @@ Entity* GetEmptyEntity() {
             /* Try the first available recovered slot. */
             for (i = 0; i < MAX_ENTITIES; i++) {
                 Entity* ent = &gEntities[i].base;
-                if ((intptr_t)ent->prev < 0 && (ent->flags & ENT_UNUSED1) && ent != gUpdateContext.current_entity) {
+                if (ENT_IS_DELETED(ent->prev) && (ent->flags & ENT_UNUSED1) && ent != gUpdateContext.current_entity) {
                     ClearDeletedEntity(ent);
                     return ent;
                 }
@@ -671,21 +681,21 @@ void ClearAllDeletedEntities(void) {
 #ifdef PC_PORT
     /* On PC, gPlayerEntity/gAuxPlayerEntities/gEntities are separate globals. */
     int i;
-    if ((intptr_t)gPlayerEntity.base.prev < 0)
+    if (ENT_IS_DELETED(gPlayerEntity.base.prev))
         ClearDeletedEntity(&gPlayerEntity.base);
     for (i = 0; i < MAX_AUX_PLAYER_ENTITIES; i++) {
-        if ((intptr_t)gAuxPlayerEntities[i].base.prev < 0)
+        if (ENT_IS_DELETED(gAuxPlayerEntities[i].base.prev))
             ClearDeletedEntity(&gAuxPlayerEntities[i].base);
     }
     for (i = 0; i < MAX_ENTITIES; i++) {
-        if ((intptr_t)gEntities[i].base.prev < 0)
+        if (ENT_IS_DELETED(gEntities[i].base.prev))
             ClearDeletedEntity(&gEntities[i].base);
     }
 #else
     GenericEntity* ent = (GenericEntity*)&gPlayerEntity.base;
     do {
         //! @bug if prev pointed to a VALID location higher than a signed int, would still be deleted
-        if ((intptr_t)ent->base.prev < 0) {
+        if (ENT_IS_DELETED(ent->base.prev)) {
             ClearDeletedEntity(&ent->base);
         }
     } while (ent++, ent < (((GenericEntity*)&gPlayerEntity.base) + 80));

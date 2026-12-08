@@ -118,9 +118,9 @@ void VBlankIntrWait(void) {
             for (int i = 0; i < MAX_ENTITIES && n < (int)sizeof(ents) - 12; i++)
                 if (gEntities[i].base.kind)
                     n += snprintf(ents + n, sizeof(ents) - n, " %u:%u", gEntities[i].base.kind, gEntities[i].base.id);
-            Fxcg_BootLog("frame %u intro=%u.%u timer=%u ratio=%d ents%s", sFrames, _gMenuSharedStorage[5],
+            Fxcg_BootLog("frame %u intro=%u.%u timer=%u ratio=%d count=%u ents%s", sFrames, _gMenuSharedStorage[5],
                          _gMenuSharedStorage[6], *(u16*)(_gMenuSharedStorage + 8),
-                         *(int*)(_gMenuSharedStorage + 0x2c), ents);
+                         *(int*)(_gMenuSharedStorage + 0x2c), gEntCount, ents);
 #ifdef TMC_FXCG_D1_PAGER
             FxcgRomStats st;
             Fxcg_RomGetStats(&st);
