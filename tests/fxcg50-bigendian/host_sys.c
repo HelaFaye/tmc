@@ -11,6 +11,7 @@
  * Prints "FRAME n hash" (FNV-1a of the 396x224 RGB565 screen) per frame. */
 #include "fxcg_rom.h"
 #include "fxcg_sys.h"
+#include "fxcg_crumbs.h"
 
 #include <fcntl.h>
 #include <stdarg.h>
@@ -25,6 +26,10 @@
 
 extern unsigned char* gRomData;
 extern unsigned int gRomSize;
+
+#ifdef TMC_FXCG_BOOTLOG
+FxcgCrumbs gFxcgHostCrumbs; /* fxcg_crumbs.h, with HOST_CFLAGS=-DTMC_FXCG_BOOTLOG=1 */
+#endif
 
 static uint16_t sVram[FXCG_SCREEN_W * FXCG_SCREEN_H];
 static unsigned sFrame, sFrames, sPpmEvery;

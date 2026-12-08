@@ -33,12 +33,12 @@ void updateDisplay(u16 *vram)
     have_frame = 1;
 }
 
-static int save_ppm(void)
+static int save_ppm_as(const char *name)
 {
-    FILE *file = fopen("emulated-screen.ppm", "wb");
+    FILE *file = fopen(name, "wb");
     if (!file)
     {
-        perror("emulated-screen.ppm");
+        perror(name);
         return 0;
     }
 
@@ -57,6 +57,11 @@ static int save_ppm(void)
     if (fclose(file) != 0)
         ok = 0;
     return ok;
+}
+
+static int save_ppm(void)
+{
+    return save_ppm_as("emulated-screen.ppm");
 }
 
 static int green_pass_pixels(void)
@@ -99,18 +104,31 @@ void runMainLoop(void (*callback)(void))
     {
         /* D1-PAGER-PROBE prints its report through the debug port and
            writes the done port (mmu_window.c) when it finishes. */
+        /* D1_EMU_MAX_FRAMES / D1_EMU_PPM_EVERY: run longer than the probe
+           needs (an add-in that never writes the done port) and save
+           emulated-NNNNNN.ppm every N frames. */
+        const char *maxEnv = getenv("D1_EMU_MAX_FRAMES");
+        const char *everyEnv = getenv("D1_EMU_PPM_EVERY");
+        const int maxFrames = maxEnv ? atoi(maxEnv) : D1_PAGER_MAX_FRAMES;
+        const int every = everyEnv ? atoi(everyEnv) : 0;
         int frame = 0;
-        while (!mmuDone && frame < D1_PAGER_MAX_FRAMES)
+        while (!mmuDone && frame < maxFrames)
         {
             callback();
             ++frame;
+            if (every > 0 && frame % every == 0 && have_frame)
+            {
+                char name[32];
+                snprintf(name, sizeof(name), "emulated-%06d.ppm", frame);
+                (void)save_ppm_as(name);
+            }
         }
         if (have_frame)
             (void)save_ppm();
         printf("\nD1_EMU_FRAMES=%d\n", frame);
         if (!mmuDone)
         {
-            fprintf(stderr, "D1 pager probe did not finish in %d frames\n", D1_PAGER_MAX_FRAMES);
+            fprintf(stderr, "D1 pager probe did not finish in %d frames\n", maxFrames);
             exit(1);
         }
         printf("D1_EMU_DONE_CODE=%u\n", mmuDone & 0xff);

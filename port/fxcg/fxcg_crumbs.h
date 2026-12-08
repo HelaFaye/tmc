@@ -48,7 +48,11 @@ enum {
     FXCG_STEP_FAULT,       /* arg = ROM page the window faulted on */
 };
 
-#ifdef TMC_FXCG_BOOTLOG
+#if defined(TMC_FXCG_BOOTLOG) && defined(FXCG_ROM_HOST)
+extern FxcgCrumbs gFxcgHostCrumbs; /* host harness: plain memory */
+#define FXCG_CRUMBS ((volatile FxcgCrumbs*)&gFxcgHostCrumbs)
+#define FXCG_CRUMB(s, a) (FXCG_CRUMBS->step = (s), FXCG_CRUMBS->arg = (uint32_t)(a))
+#elif defined(TMC_FXCG_BOOTLOG)
 #define FXCG_CRUMBS ((volatile FxcgCrumbs*)FXCG_CRUMBS_P2)
 #define FXCG_CRUMB(s, a) (FXCG_CRUMBS->step = (s), FXCG_CRUMBS->arg = (uint32_t)(a))
 #else

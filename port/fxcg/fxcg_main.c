@@ -10,6 +10,7 @@
 #include "virtuappu.h"
 #include "cpu/mode1.h"
 #include "fxcg_rom.h"
+#include "entity.h"
 #include "fxcg_sys.h"
 #include "fxcg_crumbs.h"
 #include <string.h>
@@ -106,7 +107,20 @@ void VBlankIntrWait(void) {
         sFrames++;
         FXCG_CRUMB(FXCG_STEP_GAME, sFrames);
         FXCG_CRUMBS->frames = sFrames;
-        if (sFrames <= 3 || sFrames == 10 || sFrames == 60 || sFrames == 300 || sFrames % 1800 == 0) {
+        if (sFrames <= 3 || sFrames == 10 || sFrames == 60 || (sFrames <= 1000 && sFrames % 100 == 0) ||
+            sFrames % 1800 == 0) {
+            /* Title-screen state and live entities (kind:id), to compare
+             * with the host harness. */
+            extern u8 _gMenuSharedStorage[0x40];
+            char ents[96];
+            int n = 0;
+            ents[0] = 0;
+            for (int i = 0; i < MAX_ENTITIES && n < (int)sizeof(ents) - 12; i++)
+                if (gEntities[i].base.kind)
+                    n += snprintf(ents + n, sizeof(ents) - n, " %u:%u", gEntities[i].base.kind, gEntities[i].base.id);
+            Fxcg_BootLog("frame %u intro=%u.%u timer=%u ratio=%d ents%s", sFrames, _gMenuSharedStorage[5],
+                         _gMenuSharedStorage[6], *(u16*)(_gMenuSharedStorage + 8),
+                         *(int*)(_gMenuSharedStorage + 0x2c), ents);
 #ifdef TMC_FXCG_D1_PAGER
             FxcgRomStats st;
             Fxcg_RomGetStats(&st);
