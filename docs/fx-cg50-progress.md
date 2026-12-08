@@ -114,6 +114,21 @@ no `URB`/`URC` policy has been selected, and `Fxcg_RomInit()` remains fail-close
 
 ## Log
 
+### 2026-12-08: ring log on hardware: no reset, ~4 fps, all in drawing
+
+Hardware, OS 3.20.0202, boot-log add-in from commit 664bcb840 (sha256
+6e632281...): no reset in 10,267 frames (title, then file select at frame
+~2100). The previous log build's crumbs: `step=8(log-write)` at frame 2263,
+so it reset during an in-game log-file write (an OS call during play).
+Frame rate: from frame 1000 to 2000, 14,694 timer ticks (60 Hz) passed, of
+which 14,618 were spent in `Present` (PPU, scaler, LCD): ~245 ms a frame,
+about 4 fps, game logic negligible. File select: ~16 ticks a frame. The
+four title-logo entities stay alive with draw mode 2 from frame 330 on, so
+the logo's disappearance on hardware is in rendering, not game state.
+The game and renderer are compiled with `-Os`; `TMC_FXCG_RENDER_OPT`
+(default `-Os`) now sets the flag for the renderer sources, and PPU-bench
+add-ins at `-Os` and `-O2` are with the user for a stage breakdown.
+
 ### 2026-12-08: in-game boot log moved to a DRAM ring
 
 Hardware, OS 3.20.0202, add-ins from commit 413dc13b5: the release build

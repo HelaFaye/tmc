@@ -112,6 +112,15 @@ endif()
 
 add_executable(picori ${PICORI_GAME_SOURCES} ${PICORI_PORT_SOURCES})
 target_compile_options(picori PRIVATE -Os -std=gnu11 -fno-freestanding -ffunction-sections -fdata-sections -w)
+# Optimisation level for the per-frame renderer (PPU, sprite drawing, the
+# scaler): drawing is over 99% of a frame on hardware (2026-12-08 log).
+set(TMC_FXCG_RENDER_OPT "-Os" CACHE STRING "Optimisation flag for the renderer sources")
+set_source_files_properties(
+    ${TMC_ROOT}/port/ppu/src/mode1.c
+    ${TMC_ROOT}/port/ppu/src/virtuappu.c
+    ${TMC_ROOT}/port/port_draw.c
+    fxcg_main.c
+    PROPERTIES COMPILE_OPTIONS "${TMC_FXCG_RENDER_OPT}")
 target_compile_definitions(picori PRIVATE
     PC_PORT NON_MATCHING USA ENGLISH REVISION=0 MULTI_REGION TMC_FXCG)
 if(TMC_FXCG_EMULATOR_TEST)
