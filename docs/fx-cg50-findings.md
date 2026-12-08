@@ -21,6 +21,11 @@ emulation. Update with every finding.
   open. Aligned unbuffered reads only lowered the rate. The small probes
   that "passed" (SYSRAM-IO, D1-PAK-PROBE) were lucky, not safe. Fix:
   `port/fxcg/fxcg_os.c` (`Fxcg_OsCall`), used for every storage access.
+- gint's stack on the fx-CG50 is 16 KiB, and BFile needs well over 12 KiB
+  of it. Called from deep in the game (the save loader has an 8 KiB local),
+  a BFile call overflowed it: gint panic 0x1080 "Stack overflow during
+  world switch". `Fxcg_OsCall` now runs every OS call on its own 48 KiB
+  stack in add-in RAM.
 - Upper DRAM survives these resets: breadcrumbs written through P2 at
   0xac7f0000 were intact on the next start (`fxcg_crumbs.h`). Before the
   first run that location held 0x01010101, so something other than Picori
@@ -47,6 +52,8 @@ emulation. Update with every finding.
 - No OS interrupt handlers: interrupts that arrive while the OS VBR
   (0x80020f00) is installed are dropped and counted
   (`os_world_irqs_dropped`); the real OS would service them.
+- The extension's fake syscalls use no guest stack, so OS stack use (the
+  0x1080 overflow above) cannot show up in emulation.
 - No OS file system: the extension's `--fs DIR` serves the BFile syscalls
   gint uses, reads and Fugue-style writes (Create, Remove, Rename, Write),
   confined to DIR, so the pager's pak reads, the boot log and save files

@@ -143,6 +143,12 @@ the same boot-log build creates `tmc.sav`, logs frames 1-60 (266 fetches,
 now also record each OS-world call (function address) and each page fault
 (page), to place the hardware stop.
 
+Next hardware run (commit 44f8c6220): crumbs `step=13(os-call)
+arg=003C1788` (`LoadEepromFileOs`), and the screen showed gint panic 0x1080
+"Stack overflow during world switch" (PC=TEA=003AFC80). The save loader's
+OS call overflowed gint's 16 KiB stack. OS calls now run on a private
+48 KiB stack (`port/fxcg/fxcg_os.c`).
+
 ### 2026-11-25: big-endian validation of the calculator configuration
 
 `tests/fxcg50-bigendian` builds the calculator configuration of the game
