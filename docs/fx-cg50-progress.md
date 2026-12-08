@@ -146,6 +146,17 @@ a failed migration backup). Those reasons, a refused write, and a
 successful load now go to the boot log. The migration backup is `tmc.bak`
 on the calculator (one dot, like `tmc.tmp`).
 
+### 2026-12-08: hardware save refusal: tmc.sav not recognised
+
+Hardware log (OS 3.20.0202, `Picori-LOG.g3a` 1,187,888 bytes): `save: tmc.sav
+is not a recognised 8 KiB save; saving disabled`, then `write refused`. So the
+"Unable to save file" message comes from the load-time guard that protects a
+file it cannot classify, not from the write or rename. The log build now also
+records the bytes read, any trailing data, the region signature and the valid
+record count in both byte orders, and the first 16 bytes of the file.
+(Before this, start-up resets in the log build stopped after the user ran the
+MEMORY app's storage optimisation, with 6,520,832 bytes free.)
+
 ### 2026-12-08: saves failed: the OS will not rename onto an existing file
 
 Hardware, OS 3.20.0202, add-ins from commit bf068bccb: creating a save at

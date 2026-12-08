@@ -300,11 +300,22 @@ static EepromImageClass ClassifyRamEepromImage(const u8* ramImage) {
  * and select its byte order only when a known signature (or an all-FF blank
  * image) proves the interpretation. *legacyRamOrder = 1 when the file was
  * in legacy port (game-RAM) order and needs the byte-order migration. */
+/* Why the last ReadAndClassifyEepromFile call refused the file (logs). */
+static struct {
+    unsigned got, extra;
+    int openOk, trailingOk, readOk, closeOk;
+    int sig[2][2];      /* region signature at 0 / 0x1000, as stored and block-reversed */
+    unsigned recs[2];   /* records with a valid copy, same two orders */
+} sReadDiag;
+
 static EepromImageClass ReadAndClassifyEepromFile(const char* path, u8* ramImage, int* legacyRamOrder) {
+    memset(&sReadDiag, 0, sizeof(sReadDiag));
     FILE* file = fopen(path, "rb");
     if (file == NULL)
         return EEPROM_IMAGE_INVALID;
+    sReadDiag.openOk = 1;
     const size_t got = fread(ramImage, 1, EEPROM_SIZE, file);
+    sReadDiag.got = (unsigned)got;
     /* Emulators (libretro mGBA .srm) pad the 8 KiB image to 32/128 KiB with
      * 0xFF; accept that, but refuse any other trailing data. */
     int trailingOk = 1;
@@ -312,6 +323,7 @@ static EepromImageClass ReadAndClassifyEepromFile(const char* path, u8* ramImage
         u8 tail[4096];
         size_t n;
         while ((n = fread(tail, 1, sizeof(tail), file)) != 0) {
+            sReadDiag.extra += (unsigned)n;
             if (!BufferIsAll(tail, n, 0xFF)) {
                 trailingOk = 0;
                 break;
@@ -320,10 +332,16 @@ static EepromImageClass ReadAndClassifyEepromFile(const char* path, u8* ramImage
     }
     const int readOk = !ferror(file);
     const int closeOk = fclose(file) == 0;
+    sReadDiag.trailingOk = trailingOk;
+    sReadDiag.readOk = readOk;
+    sReadDiag.closeOk = closeOk;
     if (got != EEPROM_SIZE || !trailingOk || !readOk || !closeOk)
         return EEPROM_IMAGE_INVALID;
 
     *legacyRamOrder = 0;
+    sReadDiag.sig[0][0] = EepromSignatureKindAt(ramImage, 0);
+    sReadDiag.sig[0][1] = EepromSignatureKindAt(ramImage, 0x1000);
+    sReadDiag.recs[0] = EepromValidRecordCount(ramImage);
     EepromImageClass cls = ClassifyRamEepromImage(ramImage);
     if (cls == EEPROM_IMAGE_ACTIVE_REGION || cls == EEPROM_IMAGE_OTHER_REGION) {
         *legacyRamOrder = 1;
@@ -333,6 +351,9 @@ static EepromImageClass ReadAndClassifyEepromFile(const char* path, u8* ramImage
         return cls;
 
     ReverseEepromBlocks(ramImage);
+    sReadDiag.sig[1][0] = EepromSignatureKindAt(ramImage, 0);
+    sReadDiag.sig[1][1] = EepromSignatureKindAt(ramImage, 0x1000);
+    sReadDiag.recs[1] = EepromValidRecordCount(ramImage);
     return ClassifyRamEepromImage(ramImage);
 }
 
@@ -541,6 +562,26 @@ static void LoadEepromFile(void) {
         memset(sEeprom, 0xFF, EEPROM_SIZE);
         sEepromWriteBlocked = 1;
         SAVE_LOG("save: %s is not a recognised 8 KiB save; saving disabled", sActivePath);
+        SAVE_LOG("save: open=%d read=%u bytes, then %u more (all FF: %d), read ok=%d, close ok=%d", sReadDiag.openOk,
+                 sReadDiag.got, sReadDiag.extra, sReadDiag.trailingOk, sReadDiag.readOk, sReadDiag.closeOk);
+#ifdef TMC_FXCG_BOOTLOG
+        if (sReadDiag.got == EEPROM_SIZE) {
+            FILE* f = fopen(sActivePath, "rb");
+            u8 head[16] = { 0 };
+            if (f) {
+                size_t n = fread(head, 1, sizeof(head), f);
+                (void)n;
+                fclose(f);
+            }
+            SAVE_LOG("save: signatures %d/%d with %u good records as stored, %d/%d with %u block-reversed "
+                     "(1 = USA, 2 = EU/JP, 0 = none)",
+                     sReadDiag.sig[0][0], sReadDiag.sig[0][1], sReadDiag.recs[0], sReadDiag.sig[1][0],
+                     sReadDiag.sig[1][1], sReadDiag.recs[1]);
+            SAVE_LOG("save: first bytes %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X %02X%02X%02X%02X", head[0],
+                     head[1], head[2], head[3], head[4], head[5], head[6], head[7], head[8], head[9], head[10],
+                     head[11], head[12], head[13], head[14], head[15]);
+        }
+#endif
         fprintf(stderr,
                 "[SAVE] ERROR: %s is not one exact, recognized 8 KiB EEPROM image; writes are disabled and the "
                 "file is untouched.\n",
