@@ -179,7 +179,7 @@ static void DumpCrumbs(void) {
             Fxcg_BootLog("crumbs: magic %08X has %u flipped bits; values below may too", (unsigned)c->magic, flipped);
         static const char* const kStep[] = { "?", "boot", "pin-page", "pak-seek", "pak-read", "pak-done",
                                              "inflate", "inflate-done", "log-write", "log-done", "pinned-all",
-                                             "load-rom", "game", "os-call", "fault" };
+                                             "load-rom", "game", "os-call", "fault", "os-returned" };
         uint32_t st = c->step < sizeof(kStep) / sizeof(kStep[0]) ? c->step : 0;
         Fxcg_BootLog("crumbs: previous run step=%u(%s) arg=%08X pinned=%u pakreads=%u frames=%u tlbmisses=%u",
                      (unsigned)c->step, kStep[st], (unsigned)c->arg, (unsigned)c->pinned, (unsigned)c->ioCount,

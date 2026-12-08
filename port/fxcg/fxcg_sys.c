@@ -68,6 +68,10 @@ void Fxcg_BootLogToRing(bool on) {
     sToRing = on;
 }
 
+bool Fxcg_BootLogRingOn(void) {
+    return sToRing;
+}
+
 void Fxcg_BootLogRaw(const char* text, int len) {
     uint32_t step = FXCG_CRUMBS->step, arg = FXCG_CRUMBS->arg;
     FXCG_CRUMB(FXCG_STEP_LOG_WRITE, len);

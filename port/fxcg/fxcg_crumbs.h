@@ -54,6 +54,7 @@ enum {
     FXCG_STEP_GAME,        /* arg = frame number */
     FXCG_STEP_OS_CALL,     /* arg = function run in the OS world (fxcg_os.c) */
     FXCG_STEP_FAULT,       /* arg = ROM page the window faulted on */
+    FXCG_STEP_OS_RETURNED, /* arg = function: back from the OS world */
 };
 
 #if defined(TMC_FXCG_BOOTLOG) && defined(FXCG_ROM_HOST)

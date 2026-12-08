@@ -13,6 +13,18 @@
  * never reached from here. */
 #define OS_STACK_SIZE (48 * 1024)
 
+#ifdef TMC_FXCG_BOOTLOG
+/* Weak: the probes link this file without the boot log. */
+extern void Fxcg_BootLog(const char* fmt, ...) __attribute__((weak));
+extern bool Fxcg_BootLogRingOn(void) __attribute__((weak));
+/* During play the boot log goes to the crumbs ring (no OS call), so each OS
+ * call made during play, a game save for one, is recorded there. */
+#define RING_LOG(...) \
+    ((Fxcg_BootLogRingOn && Fxcg_BootLog && Fxcg_BootLogRingOn()) ? Fxcg_BootLog(__VA_ARGS__) : (void)0)
+#else
+#define RING_LOG(...) ((void)0)
+#endif
+
 static int sDepth;
 static uint8_t* sStack;
 static int (*sFn)(void*);
@@ -49,6 +61,7 @@ int Fxcg_OsCall(int (*fn)(void*), void* arg) {
 #ifdef TMC_FXCG_BOOTLOG
     uint32_t step = FXCG_CRUMBS->step, stepArg = FXCG_CRUMBS->arg;
 #endif
+    RING_LOG("os-call %08X", (unsigned)(uintptr_t)fn);
     FXCG_CRUMB(FXCG_STEP_OS_CALL, (uintptr_t)fn);
     sDepth++;
     sFn = fn;
@@ -57,6 +70,8 @@ int Fxcg_OsCall(int (*fn)(void*), void* arg) {
                     : gint_world_switch(GINT_CALL(fn, arg));
     sDepth--;
 #ifdef TMC_FXCG_BOOTLOG
+    FXCG_CRUMB(FXCG_STEP_OS_RETURNED, (uintptr_t)fn);
+    RING_LOG("os-call %08X returned %d", (unsigned)(uintptr_t)fn, rc);
     FXCG_CRUMB(step, stepArg);
 #endif
     return rc;

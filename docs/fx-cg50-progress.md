@@ -114,6 +114,23 @@ no `URB`/`URC` policy has been selected, and `Fxcg_RomInit()` remains fail-close
 
 ## Log
 
+### 2026-12-08: OS file writes leave Picori's DRAM alone; OS calls logged
+
+SYSRAM-IO probe FORMAT=2 (commit 5d7666e5b, sha256 57c8d664...) on
+hardware, OS 3.20.0202: with 0x8c4e0000-0x8c7fffff filled with a pattern,
+200 OS-world switches, 200 log-style appends, 50 rewrites of an 8 KiB file,
+a 256 KiB write and three removes changed no word (`RESULT=INTACT`). So the
+OS does not use Picori's upper-DRAM region for file writes, and freeing RAM
+there would not prevent the earlier reset. PPU bench on hardware: `-O2`
+for the renderer saved only ~35 us a frame; the PPU itself is ~138 ms of a
+~245 ms frame (other rows not yet reported). The reset run's crumbs
+(`step=8 log-write arg=0x62 frames=2263`) do not match that build: frame
+2263 was not a logging frame and no line it wrote is 98 bytes, so the
+crumbs may have been corrupted by the reset (step 12 -> 8 is one bit).
+Boot-log builds now record each OS call made during play (a game save, a
+page fault) in the ring with its return code, and a new crumb step,
+`os-returned`, marks that a call came back.
+
 ### 2026-12-08: ring log on hardware: no reset, ~4 fps, all in drawing
 
 Hardware, OS 3.20.0202, boot-log add-in from commit 664bcb840 (sha256

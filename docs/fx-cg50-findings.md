@@ -26,6 +26,9 @@ emulation. Update with every finding.
   a BFile call overflowed it: gint panic 0x1080 "Stack overflow during
   world switch". `Fxcg_OsCall` now runs every OS call on its own 48 KiB
   stack in add-in RAM.
+- OS file writes (appends, 8 KiB rewrites, a 256 KiB write, removes)
+  inside `gint_world_switch()` leave 0x8c4e0000-0x8c7fffff untouched
+  (SYSRAM-IO probe FORMAT=2, 2026-12-08).
 - Upper DRAM survives these resets: breadcrumbs written through P2 at
   0xac7f0000 were intact on the next start (`fxcg_crumbs.h`). Before the
   first run that location held 0x01010101, so something other than Picori
