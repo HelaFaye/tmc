@@ -81,6 +81,18 @@ bool Fxcg_RenderFrame(void) {
     return (long)sFrame >= sFrom;
 }
 
+void Fxcg_BootLogRaw(const char* text, int len) {
+    fwrite(text, 1, (size_t)len, stderr);
+}
+
+void Fxcg_BootLogToRing(bool on) {
+    (void)on; /* the host has no resets to survive */
+}
+
+unsigned Fxcg_Ticks(void) {
+    return sFrame;
+}
+
 /* The calculator's boot log goes to stderr here. */
 void Fxcg_BootLog(const char* fmt, ...) {
     va_list ap;

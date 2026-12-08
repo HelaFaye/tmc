@@ -114,6 +114,26 @@ no `URB`/`URC` policy has been selected, and `Fxcg_RomInit()` remains fail-close
 
 ## Log
 
+### 2026-12-08: in-game boot log moved to a DRAM ring
+
+Hardware, OS 3.20.0202, add-ins from commit 413dc13b5: the release build
+shows the logo after the white flash; it disappears for a while and comes
+back when PRESS START appears. Neither the host builds nor the emulator lose
+it (emulator sampled about every 12 game frames to frame ~720), so the
+cause is hardware-only and not yet known. The boot-log build reset the
+calculator. Earlier hardware log runs also never logged a frame after
+`entering AgbMain`. The log build differs from the release build at run time
+by the OS world switch it made for every logged frame; the release build
+makes none during play. Boot-log builds now write in-game lines to a 60 KiB
+text ring in the breadcrumb area (`fxcg_crumbs.h`) and append it to
+PICORI.LOG at the next start, so they make no OS calls during play. Frame
+lines now also give 60 Hz timer ticks and the ticks spent drawing (PPU,
+scaler, LCD), for the frame rate, and each entity's draw mode and frame.
+`casio-emu-headless` gains `D1_EMU_DUMP_CRUMBS=file` to save the area at
+exit, since it does not keep RAM between runs. Note that saving the game
+makes an OS call during play: if OS calls during play turn out to reset the
+calculator, saving will need the same fix.
+
 ### 2026-12-08: title logo restored (live entities taken for deleted ones)
 
 Hardware, OS 3.20.0202, add-in from commit 8e94df1f1: Picori reached the

@@ -19,6 +19,13 @@ bool Fxcg_RenderFrame(void);
 /* TMC_FXCG_BOOTLOG builds: append one line to /PICORI.LOG (opened and
  * closed each time, so the last line survives a reset). No-op otherwise. */
 void Fxcg_BootLog(const char* fmt, ...);
+/* Boot-log builds: append raw text to the log file (no newline added). */
+void Fxcg_BootLogRaw(const char* text, int len);
+/* Boot-log builds: true sends Fxcg_BootLog lines to the crumbs' log ring
+ * instead of the file (no OS calls during play). */
+void Fxcg_BootLogToRing(bool on);
+/* 60 Hz ticks since Fxcg_StartVBlank (the host counts frames). */
+unsigned Fxcg_Ticks(void);
 void Fxcg_Clear(void);
 void Fxcg_ShowMessage(const char* line1, const char* line2);
 /* Start the 60 Hz tick, then block until the next one. */

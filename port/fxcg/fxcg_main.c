@@ -14,6 +14,7 @@
 #include "fxcg_sys.h"
 #include "fxcg_crumbs.h"
 #include <string.h>
+#include <stddef.h>
 #ifdef TMC_FXCG_PPU_BENCH
 #include "fxcg_ppu_bench.h"
 #endif
@@ -99,6 +100,12 @@ static void Present(void) {
 #endif
 }
 
+#ifdef TMC_FXCG_BOOTLOG
+/* 60 Hz ticks spent in Present (PPU, scaler, LCD): the rest of a frame's
+ * ticks is game logic and the wait. */
+static unsigned sDrawTicks;
+#endif
+
 /* The game calls this once per frame. */
 void VBlankIntrWait(void) {
 #ifdef TMC_FXCG_BOOTLOG
@@ -107,34 +114,47 @@ void VBlankIntrWait(void) {
         sFrames++;
         FXCG_CRUMB(FXCG_STEP_GAME, sFrames);
         FXCG_CRUMBS->frames = sFrames;
-        if (sFrames <= 3 || sFrames == 10 || sFrames == 60 || (sFrames <= 1000 && sFrames % 100 == 0) ||
-            sFrames % 1800 == 0) {
+        /* Every 10 frames through the title intro (logo at ~336, PRESS
+         * START at ~636), then every 100, then every 600. Lines go to the
+         * crumbs' log ring, so logging costs no OS call. */
+        if (sFrames <= 3 || sFrames == 60 || (sFrames >= 300 && sFrames <= 720 && sFrames % 10 == 0) ||
+            (sFrames <= 3000 && sFrames % 100 == 0) || sFrames % 600 == 0) {
             /* Title-screen state and live entities (kind:id), to compare
              * with the host harness. */
             extern u8 _gMenuSharedStorage[0x40];
-            char ents[96];
+            char ents[112];
             int n = 0;
             ents[0] = 0;
             for (int i = 0; i < MAX_ENTITIES && n < (int)sizeof(ents) - 12; i++)
-                if (gEntities[i].base.kind)
-                    n += snprintf(ents + n, sizeof(ents) - n, " %u:%u", gEntities[i].base.kind, gEntities[i].base.id);
+                if (gEntities[i].base.kind) {
+                    Entity* e = &gEntities[i].base;
+                    n += snprintf(ents + n, sizeof(ents) - n, " %u:%u/d%uf%u", e->kind, e->id,
+                                  e->spriteSettings.draw, e->frameIndex);
+                }
             Fxcg_BootLog("frame %u intro=%u.%u timer=%u ratio=%d count=%u ents%s", sFrames, _gMenuSharedStorage[5],
                          _gMenuSharedStorage[6], *(u16*)(_gMenuSharedStorage + 8),
                          *(int*)(_gMenuSharedStorage + 0x2c), gEntCount, ents);
 #ifdef TMC_FXCG_D1_PAGER
             FxcgRomStats st;
             Fxcg_RomGetStats(&st);
-            Fxcg_BootLog("frame %u fetches=%u evictions=%u upcalls=%u", sFrames, (unsigned)st.fetches,
-                         (unsigned)st.evictions, (unsigned)st.upcalls);
+            Fxcg_BootLog("frame %u ticks=%u draw=%u fetches=%u evictions=%u upcalls=%u", sFrames, Fxcg_Ticks(),
+                         sDrawTicks, (unsigned)st.fetches, (unsigned)st.evictions, (unsigned)st.upcalls);
 #else
-            Fxcg_BootLog("frame %u", sFrames);
+            Fxcg_BootLog("frame %u ticks=%u draw=%u", sFrames, Fxcg_Ticks(), sDrawTicks);
 #endif
         }
     }
 #endif
     *(vu16*)(gIoMem + REG_OFFSET_KEYINPUT) = (u16)(0x03FF & ~Fxcg_ReadButtons());
-    if (Fxcg_RenderFrame())
+    if (Fxcg_RenderFrame()) {
+#ifdef TMC_FXCG_BOOTLOG
+        unsigned t0 = Fxcg_Ticks();
         Present();
+        sDrawTicks += Fxcg_Ticks() - t0;
+#else
+        Present();
+#endif
+    }
     port_hdma_vblank_reset();
     Fxcg_WaitVBlank();
     VBlankIntr();
@@ -171,7 +191,25 @@ static void DumpCrumbs(void) {
                          (unsigned)c->ring[slot][1]);
         }
     }
-    for (unsigned i = 0; i < sizeof(FxcgCrumbs) / 4; i++)
+    if (flipped <= 6 && c->logMagic == FXCG_LOG_MAGIC && c->logBytes) {
+        /* The previous run's in-game lines, oldest first. */
+        uint32_t total = c->logBytes, start = total > FXCG_LOG_RING ? total - FXCG_LOG_RING : 0;
+        Fxcg_BootLog("crumbs: previous run's in-game log (%u bytes%s):", (unsigned)total,
+                     start ? ", oldest lost" : "");
+        char buf[512];
+        uint32_t pos = start;
+        if (start) /* drop the cut first line */
+            while (pos < total && c->log[pos % FXCG_LOG_RING] != '\n')
+                pos++;
+        while (pos < total) {
+            int k = 0;
+            while (k < (int)sizeof(buf) && pos < total)
+                buf[k++] = c->log[pos++ % FXCG_LOG_RING];
+            Fxcg_BootLogRaw(buf, k);
+        }
+        Fxcg_BootLog("crumbs: end of previous run's log");
+    }
+    for (unsigned i = 0; i < offsetof(FxcgCrumbs, log) / 4; i++)
         ((volatile uint32_t*)c)[i] = 0;
     c->magic = FXCG_CRUMBS_MAGIC;
     FXCG_CRUMB(FXCG_STEP_BOOT, 0);
@@ -201,7 +239,8 @@ int Fxcg_GameMain(void) {
     FxcgPpuBench_Init();
 #endif
     Fxcg_StartVBlank();
-    Fxcg_BootLog("timer started, entering AgbMain");
+    Fxcg_BootLog("timer started, entering AgbMain; later lines go to the crumbs ring (next start's log)");
+    Fxcg_BootLogToRing(true);
     AgbMain();
 #ifdef TMC_FXCG_PPU_BENCH
     FxcgPpuBench_Quit();

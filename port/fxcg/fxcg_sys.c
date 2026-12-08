@@ -61,6 +61,42 @@ static int AppendLogOs(void* p) {
 }
 #endif
 
+#ifdef TMC_FXCG_BOOTLOG
+static bool sToRing;
+
+void Fxcg_BootLogToRing(bool on) {
+    sToRing = on;
+}
+
+void Fxcg_BootLogRaw(const char* text, int len) {
+    uint32_t step = FXCG_CRUMBS->step, arg = FXCG_CRUMBS->arg;
+    FXCG_CRUMB(FXCG_STEP_LOG_WRITE, len);
+    struct LogLine l = { text, len };
+    Fxcg_OsCall(AppendLogOs, &l);
+    FXCG_CRUMB(step, arg);
+}
+
+static void RingAppend(const char* text, int len) {
+    volatile FxcgCrumbs* c = FXCG_CRUMBS;
+    if (c->logMagic != FXCG_LOG_MAGIC) {
+        c->logBytes = 0;
+        c->logMagic = FXCG_LOG_MAGIC;
+    }
+    uint32_t pos = c->logBytes;
+    for (int i = 0; i < len; i++)
+        c->log[(pos + i) % FXCG_LOG_RING] = text[i];
+    c->logBytes = pos + len;
+}
+#else
+void Fxcg_BootLogToRing(bool on) {
+    (void)on;
+}
+void Fxcg_BootLogRaw(const char* text, int len) {
+    (void)text;
+    (void)len;
+}
+#endif
+
 void Fxcg_BootLog(const char* fmt, ...) {
 #ifdef TMC_FXCG_BOOTLOG
     char line[160];
@@ -73,11 +109,10 @@ void Fxcg_BootLog(const char* fmt, ...) {
     if (n > (int)sizeof(line) - 2)
         n = sizeof(line) - 2;
     line[n++] = '\n';
-    uint32_t step = FXCG_CRUMBS->step, arg = FXCG_CRUMBS->arg;
-    FXCG_CRUMB(FXCG_STEP_LOG_WRITE, n);
-    struct LogLine l = { line, n };
-    Fxcg_OsCall(AppendLogOs, &l);
-    FXCG_CRUMB(step, arg); /* back to what the caller was doing */
+    if (sToRing)
+        RingAppend(line, n);
+    else
+        Fxcg_BootLogRaw(line, n);
 #else
     (void)fmt;
 #endif
@@ -112,6 +147,10 @@ void Fxcg_ShowMessage(const char* line1, const char* line2) {
 
 static volatile int sTicks;
 static int sLastTick;
+
+unsigned Fxcg_Ticks(void) {
+    return (unsigned)sTicks;
+}
 
 static int Fxcg_Tick(void) {
     sTicks++;

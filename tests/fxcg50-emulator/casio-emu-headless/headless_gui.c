@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "memory/memory.h"
+
 #define SCREEN_WIDTH 396
 #define SCREEN_HEIGHT 224
 #define EXPECTED_ROM_ERROR_MARKER 0x07e0
@@ -125,6 +127,20 @@ void runMainLoop(void (*callback)(void))
         }
         if (have_frame)
             (void)save_ppm();
+        /* D1_EMU_DUMP_CRUMBS=file: save Picori's reset-breadcrumb area
+           (64 KiB at P2 0xac7f0000, fxcg_crumbs.h), which the emulator
+           does not keep across runs as hardware DRAM does. */
+        const char *crumbsEnv = getenv("D1_EMU_DUMP_CRUMBS");
+        if (crumbsEnv)
+        {
+            FILE *f = fopen(crumbsEnv, "wb");
+            if (f)
+            {
+                for (u32 i = 0; i < 0x10000; ++i)
+                    fputc((int)readMemory(0xac7f0000u + i, 1), f);
+                fclose(f);
+            }
+        }
         printf("\nD1_EMU_FRAMES=%d\n", frame);
         if (!mmuDone)
         {

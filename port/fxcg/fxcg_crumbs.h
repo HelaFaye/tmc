@@ -16,6 +16,11 @@
 #define FXCG_CRUMBS_P2 0xac7f0000 /* P2 alias of physical 0x0c7f0000 */
 #define FXCG_CRUMBS_MAGIC 0x43524d42 /* "CRMB" */
 #define FXCG_CRUMBS_RING 16
+/* In-game boot-log lines go to a text ring here instead of the file: an OS
+ * call every few frames during play reset the calculator (2026-12-08).
+ * The next start appends the ring to PICORI.LOG. Fits the 64 KiB area. */
+#define FXCG_LOG_RING 0xF000
+#define FXCG_LOG_MAGIC 0x4c4f4752 /* "LOGR" */
 
 #ifndef __ASSEMBLER__
 #include <stdint.h>
@@ -29,6 +34,9 @@ typedef struct {
     uint32_t pinned;  /* 144 */
     uint32_t ioCount; /* 148: pak reads started */
     uint32_t frames;  /* 152: game frames */
+    uint32_t logMagic; /* 156: FXCG_LOG_MAGIC when log[] is in use */
+    uint32_t logBytes; /* 160: bytes appended to log[] (wraps) */
+    char log[FXCG_LOG_RING]; /* 164: in-game boot-log lines, a ring */
 } FxcgCrumbs;
 
 enum {
