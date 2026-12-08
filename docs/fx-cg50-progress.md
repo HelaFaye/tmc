@@ -146,6 +146,18 @@ a failed migration backup). Those reasons, a refused write, and a
 successful load now go to the boot log. The migration backup is `tmc.bak`
 on the calculator (one dot, like `tmc.tmp`).
 
+### 2026-12-08: scaling merged into the line loop; per-frame sprite list
+
+Each finished line goes to a reused 240-pixel row and is converted and
+scaled straight into VRAM (`virtuappu_mode1_line_sink`, `ScaleLine`), five
+source pixels to seven, each converted once; the 150 KiB 32-bit frame buffer
+is no longer filled or read on the calculator. Sprites shown in a frame and
+the lines they cover are listed once per frame, so each line skips OAM slots
+that cannot touch it. Host frame hashes (`input-intro.txt` 12,000 frames,
+`input-play.txt` 13,700 frames) unchanged. Emulator PPU bench, title, `-Os`
+(emulator time, not hardware): PPU + SCALE 187,186 + 18,220 = 205,406 us ->
+197,663 us (scaling now inside MIX: 58,922 -> 73,465); OBJ 41,580 -> 37,239.
+
 ### 2026-12-08: saving works; one write at start-up; crash recorder
 
 Hardware (OS 3.20.0202): after deleting the unrecognised `tmc.sav`, saving
