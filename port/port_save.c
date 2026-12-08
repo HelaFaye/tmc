@@ -368,23 +368,27 @@ static int WriteEepromDiskOrder(FILE* f) {
  * file — never the truncated one that plain "wb" + fwrite produced (which
  * the next load treated as a blank save, silently wiping progress).
  * Returns 1 on success. */
-/* The temp file beside `path`. On the calculator its extension is
- * replaced (tmc.sav -> tmc.tmp): one dot, as the OS's file names expect. */
-static int TempPathFor(const char* path, char* tmp, size_t size) {
+/* A file beside `path` with suffix `ext` (".tmp", ".bak"). On the
+ * calculator the extension is replaced instead (tmc.sav -> tmc.tmp): one
+ * dot, as the OS's file names expect. */
+static int SidePathFor(const char* path, const char* ext, char* out, size_t size) {
 #ifdef TMC_FXCG
     const char* slash = strrchr(path, '/');
     const char* dot = strrchr(path, '.');
     size_t stem = (dot && (!slash || dot > slash)) ? (size_t)(dot - path) : strlen(path);
-    if (stem + sizeof(".tmp") > size)
+    size_t extLen = strlen(ext) + 1;
+    if (stem + extLen > size)
         return 0;
     /* Not "%.*s": the calculator's printf misreads the precision argument. */
-    memcpy(tmp, path, stem);
-    memcpy(tmp + stem, ".tmp", sizeof(".tmp"));
+    memcpy(out, path, stem);
+    memcpy(out + stem, ext, extLen);
     return 1;
 #else
-    return (size_t)snprintf(tmp, size, "%s.tmp", path) < size;
+    return (size_t)snprintf(out, size, "%s%s", path, ext) < size;
 #endif
 }
+
+#define TempPathFor(path, out, size) SidePathFor(path, ".tmp", out, size)
 
 static int WriteEepromAtomic(const char* path) {
     char tmp[SAVE_FILENAME_MAX + 8];
@@ -521,10 +525,12 @@ static void LoadEepromFile(void) {
         memset(sEeprom, 0xFF, EEPROM_SIZE); /* blank EEPROM = 0xFF */
         if (openError == ENOENT) {
             fprintf(stderr, "[SAVE] No save file at %s, starting fresh.\n", sActivePath);
+            SAVE_LOG("save: no %s, starting fresh", sActivePath);
         } else {
             sEepromWriteBlocked = 1;
             fprintf(stderr, "[SAVE] ERROR: cannot read %s; writes are disabled and the file is untouched.\n",
                     sActivePath);
+            SAVE_LOG("save: cannot open %s (errno %d); saving disabled", sActivePath, openError);
         }
         return;
     }
@@ -534,6 +540,7 @@ static void LoadEepromFile(void) {
     case EEPROM_IMAGE_INVALID:
         memset(sEeprom, 0xFF, EEPROM_SIZE);
         sEepromWriteBlocked = 1;
+        SAVE_LOG("save: %s is not a recognised 8 KiB save; saving disabled", sActivePath);
         fprintf(stderr,
                 "[SAVE] ERROR: %s is not one exact, recognized 8 KiB EEPROM image; writes are disabled and the "
                 "file is untouched.\n",
@@ -542,6 +549,7 @@ static void LoadEepromFile(void) {
     case EEPROM_IMAGE_OTHER_REGION:
         memset(sEeprom, 0xFF, EEPROM_SIZE);
         sEepromWriteBlocked = 1;
+        SAVE_LOG("save: %s is from another ROM region; saving disabled", sActivePath);
         fprintf(stderr,
                 "[SAVE] ERROR: %s belongs to another ROM region; writes are disabled so InitSaveData cannot erase "
                 "it.\n",
@@ -549,6 +557,7 @@ static void LoadEepromFile(void) {
         return;
     case EEPROM_IMAGE_BLANK:
         fprintf(stderr, "[SAVE] Loaded blank EEPROM image: %s\n", sActivePath);
+        SAVE_LOG("save: %s is blank", sActivePath);
         return;
     case EEPROM_IMAGE_ACTIVE_REGION:
         break;
@@ -568,11 +577,12 @@ static void LoadEepromFile(void) {
     if (legacyRamOrder || shifted) {
         /* Keep the untouched on-disk bytes as .bak, then rewrite the file. */
         char bak[SAVE_FILENAME_MAX + 4];
-        snprintf(bak, sizeof(bak), "%s.bak", sActivePath);
-        const int backedUp = CopyFileBytes(sActivePath, bak);
+        const int backedUp = SidePathFor(sActivePath, ".bak", bak, sizeof(bak)) && CopyFileBytes(sActivePath, bak);
         if (!backedUp) {
             sEepromWriteBlocked = 1;
             fprintf(stderr, "[SAVE] Cannot back up %s; migration and writes are disabled.\n", sActivePath);
+            SAVE_LOG("save: cannot back up %s for migration (legacy order %d); saving disabled", sActivePath,
+                     legacyRamOrder);
             return;
         }
         if (shifted)
@@ -588,6 +598,7 @@ static void LoadEepromFile(void) {
         /* ReadAndClassifyEepromFile already converted mGBA/VBA-M order to
          * game-RAM order after validating the active-region signature. */
         fprintf(stderr, "[SAVE] Loaded save file: %s\n", sActivePath);
+        SAVE_LOG("save: loaded %s", sActivePath);
     }
 }
 
@@ -677,8 +688,12 @@ u16 EEPROMWrite0_8k_Check(u16 block, const u16* src) {
     }
     if (block >= EEPROM_BLOCKS)
         return 0x80FF; /* EEPROM_OUT_OF_RANGE */
-    if (sEepromWriteBlocked)
+    if (sEepromWriteBlocked) {
+        static int sLoggedBlocked;
+        if (!sLoggedBlocked++)
+            SAVE_LOG("save: write refused (saving disabled at load)");
         return 0x8000; /* preserve malformed/wrong-region backing file */
+    }
 
     memcpy(&sEeprom[block * EEPROM_BLOCK], src, EEPROM_BLOCK);
     sEepromDirty = 1;

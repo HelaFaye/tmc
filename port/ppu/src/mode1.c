@@ -231,28 +231,20 @@ static uint32_t mode1_alpha_blend(uint32_t top_abgr, uint32_t bottom_abgr, int e
      * the caller). The framebuffer is 8-bit (palette value <<3), so recover the
      * 5-bit intensity (>>3), blend with a truncating >>4 exactly as the
      * hardware does, clamp to 31, then re-expand (<<3). This reproduces the
-     * GBA's quantised blend banding instead of a smoother 8-bit-domain blend. */
-    int top_r = (int)((top_abgr >> 0u) & 0xFFu) >> 3;
-    int top_g = (int)((top_abgr >> 8u) & 0xFFu) >> 3;
-    int top_b = (int)((top_abgr >> 16u) & 0xFFu) >> 3;
-    int bottom_r = (int)((bottom_abgr >> 0u) & 0xFFu) >> 3;
-    int bottom_g = (int)((bottom_abgr >> 8u) & 0xFFu) >> 3;
-    int bottom_b = (int)((bottom_abgr >> 16u) & 0xFFu) >> 3;
-    int out_r = (top_r * eva + bottom_r * evb) >> 4;
-    int out_g = (top_g * eva + bottom_g * evb) >> 4;
-    int out_b = (top_b * eva + bottom_b * evb) >> 4;
-
-    if (out_r > 31) {
-        out_r = 31;
-    }
-    if (out_g > 31) {
-        out_g = 31;
-    }
-    if (out_b > 31) {
-        out_b = 31;
-    }
-
-    return 0xFF000000u | ((uint32_t)(out_b << 3) << 16u) | ((uint32_t)(out_g << 3) << 8u) | (uint32_t)(out_r << 3);
+     * GBA's quantised blend banding instead of a smoother 8-bit-domain blend.
+     *
+     * Packed: R and B share one word (bits 0-4 and 16-20), G is separate. A
+     * channel's sum is at most 31*16*2 = 992, so neither field carries into
+     * the other; after >>4 each field is 0..62, and bit 5 set means > 31. */
+    uint32_t t = (top_abgr >> 3) & 0x001F1F1Fu;
+    uint32_t b = (bottom_abgr >> 3) & 0x001F1F1Fu;
+    uint32_t rb = (((t & 0x001F001Fu) * (uint32_t)eva + (b & 0x001F001Fu) * (uint32_t)evb) >> 4) & 0x003F003Fu;
+    uint32_t over = rb & 0x00200020u;
+    rb = (rb | (over - (over >> 5))) & 0x001F001Fu;
+    uint32_t g = (((t >> 8) & 0x1Fu) * (uint32_t)eva + ((b >> 8) & 0x1Fu) * (uint32_t)evb) >> 4;
+    if (g > 31u)
+        g = 31u;
+    return 0xFF000000u | (rb << 3) | (g << 11);
 }
 
 static uint32_t mode1_brighten(uint32_t abgr, int evy) {
@@ -552,6 +544,70 @@ void virtuappu_mode1_render_text_bg_line(int bg_index, int line, uint32_t* line_
             }                                                                                                          \
         }                                                                                                              \
     } while (0)
+
+    if (mosaic_h == 1 && !ws_shadow_active && !ws_msg_line && !ws_hud_right_anchor &&
+        render_max_x <= MODE1_GBA_BG_CLIP_X) {
+        /* Tile-run path (the plain case, and every line on the fx-CG50): one
+         * tilemap read per tile, then its 8 pixels from a single 4- or 8-byte
+         * row read. Byte-identical to MODE1_BG_PIXEL there: no mosaic, no
+         * shadow columns, and x < 240 so the 0x7C1F sentinel test never fires.
+         * A fully transparent 4bpp row skips its pixels outright. */
+        const uint8_t* const vram = mode1_memory.vram;
+        const int wmask = map_width_tiles * 8 - 1;
+        const uint32_t map_row = screen_base + (uint32_t)(screen_block_y * blocks_per_row) * 0x800u +
+                                 (uint32_t)(local_row * 32) * 2u;
+        x = 0;
+        while (x < render_max_x) {
+            int src_x = (x + scroll_x) & wmask;
+            int tile_col = src_x >> 3;
+            int px = src_x & 7;
+            int run = 8 - px;
+            if (run > render_max_x - x)
+                run = render_max_x - x;
+            uint32_t map_addr = map_row + (uint32_t)(tile_col >> 5) * 0x800u + (uint32_t)(tile_col & 31) * 2u;
+            Mode1TilemapEntry e;
+            e.raw = (uint16_t)vram[map_addr] | ((uint16_t)vram[map_addr + 1u] << 8u);
+            int hflip = mode1_tile_hflip(e) ? 7 : 0;
+            int tpy = mode1_tile_vflip(e) ? (7 - pixel_y) : pixel_y;
+            if (bpp8) {
+                uint32_t base = char_base + (uint32_t)mode1_tile_index(e) * 64u + (uint32_t)tpy * 8u;
+                for (int k = 0; k < run; ++k) {
+                    uint32_t addr = base + (uint32_t)((px + k) ^ hflip);
+                    uint8_t ci = (addr < MODE1_VRAM_SIZE) ? vram[addr] : 0u;
+                    if (ci != 0u) {
+                        line_buffer[x + k] = mode1_bg_abgr_lut[ci];
+                        if (priority_buffer != NULL)
+                            priority_buffer[x + k] = priority;
+                    }
+                }
+            } else {
+                uint32_t base = char_base + (uint32_t)mode1_tile_index(e) * 32u + (uint32_t)tpy * 4u;
+                uint32_t w;
+                if (base + 4u <= MODE1_VRAM_SIZE) {
+                    w = (uint32_t)vram[base] | ((uint32_t)vram[base + 1u] << 8u) | ((uint32_t)vram[base + 2u] << 16u) |
+                        ((uint32_t)vram[base + 3u] << 24u);
+                } else {
+                    w = 0u;
+                    for (uint32_t b = 0; b < 4u; ++b)
+                        if (base + b < MODE1_VRAM_SIZE)
+                            w |= (uint32_t)vram[base + b] << (8u * b);
+                }
+                if (w != 0u) {
+                    const uint32_t* const lut = &mode1_bg_abgr_lut[(size_t)mode1_tile_palette(e) * 16u];
+                    for (int k = 0; k < run; ++k) {
+                        uint32_t ci = (w >> (4 * ((px + k) ^ hflip))) & 0x0Fu;
+                        if (ci != 0u) {
+                            line_buffer[x + k] = lut[ci];
+                            if (priority_buffer != NULL)
+                                priority_buffer[x + k] = priority;
+                        }
+                    }
+                }
+            }
+            x += run;
+        }
+        return;
+    }
 
     if (!ws_msg_line && !ws_hud_right_anchor) {
         /* Fast path: no widescreen column remap, so sample_x == x. Hoists the
@@ -939,6 +995,91 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
             --j;
         }
         bg_order[j + 1] = key;
+    }
+
+    if (!any_window) {
+        /* No windows: every layer is visible and effects are allowed at
+         * every pixel. Same layering and effects as the loop below, with
+         * the per-line work hoisted: the enabled BGs in priority order, and
+         * the blend-target masks. The walk stops at the top layer unless
+         * that layer blends with the one below it (alpha 1st target, or a
+         * semi-transparent OBJ), the only use of the bottom layer. */
+        uint8_t act_bg[MODE1_GBA_BG_COUNT];
+        uint8_t act_pri[MODE1_GBA_BG_COUNT];
+        const uint32_t* act_row[MODE1_GBA_BG_COUNT];
+        int act_n = 0;
+        for (i = 0; i < MODE1_GBA_BG_COUNT; ++i) {
+            int bg = bg_order[i];
+            if (bg_enabled[bg]) {
+                act_bg[act_n] = (uint8_t)bg;
+                act_pri[act_n] = bg_order_priority[bg];
+                act_row[act_n] = bg_layers[bg];
+                ++act_n;
+            }
+        }
+        const unsigned first_mask = bldcnt & 0x3Fu;
+        const unsigned second_mask = (bldcnt >> 8u) & 0x3Fu;
+        const bool alpha_effect = effect == MODE1_BLEND_ALPHA;
+        const uint8_t* const semitrans = virtuappu_mode1_obj_semitrans;
+        for (x = 0; x < frame_width; ++x) {
+            uint32_t top_color = backdrop_color, bottom_color = backdrop_color;
+            int top_layer = 5, bottom_layer = 5;
+            int found = 0;
+            bool need_bottom = false;
+            uint32_t obj_color = obj_enabled ? obj_layer[x] : 0u;
+            unsigned obj_p = obj_priority[x];
+            int k;
+            for (k = 0; k <= act_n; ++k) {
+                uint32_t c;
+                int layer;
+                if (obj_color != 0u && (k == act_n || act_pri[k] >= obj_p)) {
+                    c = obj_color;
+                    layer = 4;
+                    obj_color = 0u;
+                    --k; /* the BG at k is still to be considered */
+                } else if (k == act_n) {
+                    break;
+                } else {
+                    c = act_row[k][x];
+                    if (c == 0u)
+                        continue;
+                    layer = act_bg[k];
+                }
+                if (found == 0) {
+                    top_color = c;
+                    top_layer = layer;
+                    found = 1;
+                    need_bottom = (layer == 4 && semitrans[x]) ||
+                                  (alpha_effect && ((first_mask >> layer) & 1u) != 0u);
+                    if (!need_bottom)
+                        break;
+                } else {
+                    bottom_color = c;
+                    bottom_layer = layer;
+                    break;
+                }
+            }
+            if (top_layer == 4 && semitrans[x]) {
+                if (((second_mask >> bottom_layer) & 1u) != 0u) {
+                    top_color = mode1_alpha_blend(top_color, bottom_color, eva, evb);
+                } else if (effect == MODE1_BLEND_BRIGHTEN) {
+                    top_color = mode1_brighten(top_color, evy);
+                } else if (effect == MODE1_BLEND_DARKEN) {
+                    top_color = mode1_darken(top_color, evy);
+                }
+            } else if (((first_mask >> top_layer) & 1u) != 0u) {
+                if (alpha_effect) {
+                    if (((second_mask >> bottom_layer) & 1u) != 0u)
+                        top_color = mode1_alpha_blend(top_color, bottom_color, eva, evb);
+                } else if (effect == MODE1_BLEND_BRIGHTEN) {
+                    top_color = mode1_brighten(top_color, evy);
+                } else if (effect == MODE1_BLEND_DARKEN) {
+                    top_color = mode1_darken(top_color, evy);
+                }
+            }
+            out_row[x] = top_color;
+        }
+        return;
     }
 
     for (x = 0; x < frame_width; ++x) {

@@ -114,6 +114,30 @@ no `URB`/`URC` policy has been selected, and `Fxcg_RomInit()` remains fail-close
 
 ## Log
 
+### 2026-12-08: faster backgrounds and layer mixing; save refusals logged
+
+The PPU bench on hardware put backgrounds (78 ms) and layer mixing (73 ms)
+at 80% of a title frame. `port/ppu/src/mode1.c` now has:
+- a tile-run text-BG path (no mosaic, no widescreen columns, x < 240):
+  one tilemap read per tile and one 4- or 8-byte row read for its pixels,
+  fully transparent 4bpp rows skipped;
+- a no-window compositor: enabled BGs and blend-target masks once per
+  line, and the layer walk stops at the top layer unless that layer
+  blends with the one below;
+- alpha blending on packed R/B and G words.
+Output is unchanged: every frame hash of `input-intro.txt` (12,000 frames)
+and `input-play.txt` (13,700 frames) matches the previous build on the
+little-endian host. Emulator PPU bench, title, `-Os` (emulator time, not
+hardware time): PPU 315,778 -> 187,186 us; BG 131,534 -> 85,888; MIX
+143,427 -> 58,922; OBJ about 40,000 unchanged.
+
+Saves: the hardware log after the rename fix showed no save write at all:
+the game gave up before writing, as it does when loading set saving
+disabled (file unreadable, not a recognised 8 KiB image, another region, or
+a failed migration backup). Those reasons, a refused write, and a
+successful load now go to the boot log. The migration backup is `tmc.bak`
+on the calculator (one dot, like `tmc.tmp`).
+
 ### 2026-12-08: saves failed: the OS will not rename onto an existing file
 
 Hardware, OS 3.20.0202, add-ins from commit bf068bccb: creating a save at
