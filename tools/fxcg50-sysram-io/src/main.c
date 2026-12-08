@@ -11,8 +11,22 @@
  *      4 KiB reads with fseek, as the pager does;
  *   3. verifies the pattern and records every 4 KiB block that changed;
  *   4. only then writes /SYSRAM-IO.TXT (and shows the result on screen).
+ * FORMAT=2 replaces steps 2-3 (they called the file system from the gint
+ * world, which is unsafe) with what Picori does during play (2026-12-08: a log-file
+ * write during play reset the calculator, file reads did not):
+ *   W0. world switches with no file work;
+ *   W1. 200 appends to /SYSRAM-W.TMP (fopen "a", ~100 bytes, fclose), as the
+ *       old boot log did;
+ *   W2. 50 rewrites of an 8 KiB /SYSRAM-W.SAV, as a game save does;
+ *   W3. one 256 KiB write, then the three scratch files removed;
+ * each from a freshly filled region, each verified, every file call inside
+ * gint_world_switch() on its own stack. The partial report is saved before
+ * each stage, so a reset still says which stage it was in. The scratch files
+ * are the only storage writes besides the report.
  * It does not run any game code. The region's old contents are discarded.
  */
+#include <gint/gint.h>
+#include <gint/kmalloc.h>
 #include <gint/display.h>
 #include <gint/keyboard.h>
 
@@ -101,8 +115,152 @@ static void ReportBlocks(void) {
     Log("CHANGED_RUNS=%u\n", (unsigned)runs);
 }
 
+/* ---- FORMAT=2: OS-world write stages ---- */
+
+#define OS_STACK (48 * 1024)
+static uint8_t* sOsStack;
+static int (*sOsFn)(void*);
+static void* sOsArg;
+
+int ProbeCallOnStack(int (*fn)(void*), void* arg, void* top);
+__asm__(".section .text\n"
+        "	.align 2\n"
+        "	.global _ProbeCallOnStack\n"
+        "_ProbeCallOnStack:\n"
+        "	mov.l	r14, @-r15\n"
+        "	sts.l	pr, @-r15\n"
+        "	mov	r15, r14\n"
+        "	mov	r6, r15\n"
+        "	jsr	@r4\n"
+        "	mov	r5, r4\n"
+        "	mov	r14, r15\n"
+        "	lds.l	@r15+, pr\n"
+        "	rts\n"
+        "	mov.l	@r15+, r14\n");
+
+static int SwitchOnStack(void* unused) {
+    (void)unused;
+    return gint_world_switch(GINT_CALL(sOsFn, sOsArg));
+}
+
+/* Run fn(arg) in the OS world on a 48 KiB stack, as Picori's Fxcg_OsCall. */
+static int OsCall(int (*fn)(void*), void* arg) {
+    if (!sOsStack)
+        sOsStack = kmalloc(OS_STACK, "_uram");
+    sOsFn = fn;
+    sOsArg = arg;
+    if (!sOsStack)
+        return gint_world_switch(GINT_CALL(fn, arg));
+    return ProbeCallOnStack(SwitchOnStack, NULL, sOsStack + OS_STACK);
+}
+
+static int SaveReportOs(void* stage) {
+    FILE* r = fopen(REPORT, "w");
+    if (!r)
+        return -1;
+    fwrite(sLog, 1, sLen, r);
+    if (stage) {
+        char line[96];
+        int n = snprintf(line, sizeof(line), "STAGE %s STARTED (a reset here: that stage)\n", (const char*)stage);
+        fwrite(line, 1, (size_t)n, r);
+    }
+    fclose(r);
+    return 0;
+}
+
+static int NothingOs(void* unused) {
+    (void)unused;
+    return 0;
+}
+
+static int AppendOs(void* i) {
+    FILE* f = fopen("/SYSRAM-W.TMP", "a");
+    if (!f)
+        return -1;
+    char line[112];
+    int n = snprintf(line, sizeof(line), "frame %d ticks=%d draw=%d fetches=266 evictions=0 upcalls=2 padding-to-100-bytes\n",
+                     (int)(intptr_t)i, (int)(intptr_t)i * 15, (int)(intptr_t)i * 14);
+    size_t w = fwrite(line, 1, (size_t)n, f);
+    fclose(f);
+    return w == (size_t)n ? 0 : -1;
+}
+
+static int WriteFileOs(void* arg) {
+    const uint32_t* a = arg; /* [0] = path index, [1] = bytes */
+    FILE* f = fopen(a[0] ? "/SYSRAM-W.BIG" : "/SYSRAM-W.SAV", "wb");
+    if (!f)
+        return -1;
+    uint32_t left = a[1], seed = left;
+    while (left) {
+        uint32_t n = left < BLOCK ? left : BLOCK;
+        for (uint32_t k = 0; k < n; k++)
+            sBuf[k] = (uint8_t)((seed = seed * 1103515245u + 12345u) >> 16);
+        if (fwrite(sBuf, 1, n, f) != n) {
+            fclose(f);
+            return -1;
+        }
+        left -= n;
+    }
+    fclose(f);
+    return 0;
+}
+
+static int RemoveOs(void* unused) {
+    (void)unused;
+    int a = remove("/SYSRAM-W.TMP"), b = remove("/SYSRAM-W.SAV"), c = remove("/SYSRAM-W.BIG");
+    return (a == 0) + (b == 0) * 2 + (c == 0) * 4;
+}
+
+static void EndStage(const char* name) {
+    uint32_t fa = 0, fg = 0;
+    uint32_t bad = Verify(&fa, &fg);
+    Log("%s_BAD_WORDS=%u FIRST=%08X GOT=%08X WANT=%08X\n", name, (unsigned)bad, (unsigned)fa, (unsigned)fg,
+        (unsigned)Pattern(fa));
+    if (bad)
+        ReportBlocks();
+}
+
+static void WriteStages(void) {
+    Log("FORMAT2_WRITE_STAGES\n");
+
+    Status("W0: 200 world switches");
+    OsCall(SaveReportOs, (void*)"W0");
+    Fill();
+    for (int i = 0; i < 200; i++)
+        OsCall(NothingOs, NULL);
+    EndStage("W0_SWITCH");
+
+    Status("W1: 200 log appends");
+    OsCall(SaveReportOs, (void*)"W1");
+    Fill();
+    int fails = 0;
+    for (int i = 0; i < 200; i++)
+        fails += OsCall(AppendOs, (void*)(intptr_t)i) != 0;
+    Log("W1_APPEND_FAILS=%d\n", fails);
+    EndStage("W1_APPEND");
+
+    Status("W2: 50 x 8 KiB save rewrites");
+    OsCall(SaveReportOs, (void*)"W2");
+    Fill();
+    fails = 0;
+    for (int i = 0; i < 50; i++) {
+        uint32_t a[2] = { 0, 8192 };
+        fails += OsCall(WriteFileOs, a) != 0;
+    }
+    Log("W2_SAVE_FAILS=%d\n", fails);
+    EndStage("W2_SAVE");
+
+    Status("W3: 256 KiB write + removes");
+    OsCall(SaveReportOs, (void*)"W3");
+    Fill();
+    uint32_t a[2] = { 1, 256 * 1024 };
+    Log("W3_BIG=%s\n", OsCall(WriteFileOs, a) == 0 ? "PASS" : "FAIL");
+    Log("W3_REMOVED_MASK=%d\n", OsCall(RemoveOs, NULL));
+    EndStage("W3_BIG");
+}
+
 int main(void) {
-    Log("== FXCG50 SYSRAM-IO PROBE ==\nFORMAT=1\nREGION=%08X-%08X\n", (unsigned)P1_BASE, (unsigned)(P1_END - 1));
+    Log("== FXCG50 SYSRAM-IO PROBE ==\nFORMAT=2\nREGION=%08X-%08X\n", (unsigned)P1_BASE, (unsigned)(P1_END - 1));
 
     /* 0: control. Fill and verify with no file I/O in between. */
     Status("control: fill + verify");
@@ -111,87 +269,14 @@ int main(void) {
     uint32_t bad0 = Verify(&fa, &fg);
     Log("CONTROL_BAD_WORDS=%u\n", (unsigned)bad0);
 
-    /* 1: open the pak and read it end to end. */
-    Status("sequential read of /Picori.pak");
-    Fill();
-    FILE* f = fopen(PAK, "rb");
-    if (!f) {
-        Log("OPEN=FAIL (copy Picori.pak to the root of storage memory)\n");
-    } else {
-        unsigned long total = 0;
-        size_t n;
-        while ((n = fread(sBuf, 1, sizeof(sBuf), f)) > 0)
-            total += n;
-        Log("OPEN=PASS SEQ_BYTES=%lu\n", total);
-        uint32_t bad1 = Verify(&fa, &fg);
-        Log("SEQ_BAD_WORDS=%u FIRST=%08X GOT=%08X WANT=%08X\n", (unsigned)bad1, (unsigned)fa, (unsigned)fg,
-            (unsigned)Pattern(fa));
-        if (bad1)
-            ReportBlocks();
-
-        /* 2: random 4 KiB reads, as the pager does. */
-        Status("random reads of /Picori.pak");
-        Fill();
-        uint32_t x = 12345;
-        unsigned long ok = 0;
-        for (int i = 0; i < 2000; i++) {
-            x = x * 1103515245u + 12345u;
-            long off = (long)((x >> 8) % (total > BLOCK ? total - BLOCK : 1));
-            if (fseek(f, off, SEEK_SET) == 0 && fread(sBuf, 1, BLOCK, f) == BLOCK)
-                ok++;
-        }
-        Log("RANDOM_READS_OK=%lu/2000\n", ok);
-        /* Save what we have: the next stage may reset the calculator. */
-        {
-            FILE* r0 = fopen(REPORT, "w");
-            if (r0) {
-                fwrite(sLog, 1, sLen, r0);
-                static const char kStage3[] = "STAGE3=STARTED (a reset here means fread into upper DRAM fails)\n";
-                fwrite(kStage3, 1, sizeof(kStage3) - 1, r0);
-                fclose(r0);
-            }
-        }
-
-        /* 3: fread straight into upper DRAM (P1), as Picori's pager did:
-         * sequential 4 KiB reads into rotating destinations, then random
-         * reads. The data is checked against a copy read into add-in RAM. */
-        Status("reads INTO upper DRAM");
-        unsigned long into = 0, mismatch = 0;
-        rewind(f);
-        for (uint32_t i = 0; i < 1500; i++) {
-            uint8_t* dst = (uint8_t*)(uintptr_t)(0x8c600000u + (i % 256) * BLOCK);
-            long off = (long)i * BLOCK;
-            if (fseek(f, off, SEEK_SET) != 0 || fread(dst, 1, BLOCK, f) != BLOCK)
-                break;
-            if (fseek(f, off, SEEK_SET) != 0 || fread(sBuf, 1, BLOCK, f) != BLOCK)
-                break;
-            if (memcmp(dst, sBuf, BLOCK))
-                mismatch++;
-            into++;
-        }
-        for (int i = 0; i < 1000; i++) {
-            x = x * 1103515245u + 12345u;
-            long off = (long)((x >> 8) % (total > BLOCK ? total - BLOCK : 1));
-            uint8_t* dst = (uint8_t*)(uintptr_t)(0x8c658000u + (uint32_t)(i % 300) * BLOCK + (x & 0x7fc));
-            if (fseek(f, off, SEEK_SET) != 0 || fread(dst, 1, 2048, f) != 2048)
-                break;
-            into++;
-        }
-        Log("STAGE3 INTO_UPPER_DRAM_READS=%lu DATA_MISMATCH=%lu\n", into, mismatch);
-        fclose(f);
-        uint32_t bad2 = Verify(&fa, &fg);
-        Log("RANDOM_BAD_WORDS=%u FIRST=%08X GOT=%08X WANT=%08X\n", (unsigned)bad2, (unsigned)fa, (unsigned)fg,
-            (unsigned)Pattern(fa));
-        if (bad2)
-            ReportBlocks();
-        Log("RESULT=%s\n", (bad0 || bad1 || bad2) ? "CHANGED" : "INTACT");
-    }
+    /* FORMAT=1's read stages called BFile from the gint world, which is
+     * unsafe (docs/fx-cg50-findings.md); Picori's reads through the OS world
+     * have since run on hardware without a reset. FORMAT=2 tests writes. */
+    WriteStages();
+    Log("RESULT=%s\n", strstr(sLog, "CHANGED_RUNS") ? "CHANGED" : "INTACT");
 
     Status("writing /SYSRAM-IO.TXT");
-    FILE* r = fopen(REPORT, "w");
-    int saved = r && fwrite(sLog, 1, sLen, r) == sLen;
-    if (r)
-        fclose(r);
+    int saved = OsCall(SaveReportOs, NULL) == 0;
 
     dclear(C_BLACK);
     dtext(4, 4, C_WHITE, "SYSRAM-IO probe done");
