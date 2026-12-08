@@ -24,6 +24,10 @@
 #endif
 
 virtuappu_mode1_pre_line_fn virtuappu_mode1_pre_line_callback = NULL;
+virtuappu_mode1_line_sink_fn virtuappu_mode1_line_sink = NULL;
+/* The row composite_line writes while a line sink is in use. */
+static uint32_t mode1_sink_row[MODE1_GBA_WIDTH];
+static int mode1_sink_active; /* set per frame in render_frame */
 
 typedef struct Mode1TilemapEntry {
     uint16_t raw;
@@ -645,6 +649,44 @@ void virtuappu_mode1_render_text_bg_line(int bg_index, int line, uint32_t* line_
 #undef MODE1_BG_PIXEL
 }
 
+/* Shown sprites for the frame being rendered, in the descending OAM order
+ * render_obj_line draws them, with the lines each one covers. Built once per
+ * frame (OAM is final before the scanline loop), so a line skips the slots
+ * that cannot touch it without decoding them. -1: not built, scan all. */
+static uint8_t mode1_obj_list[MODE1_GBA_OAM_COUNT];
+static int16_t mode1_obj_list_y0[MODE1_GBA_OAM_COUNT];
+static int16_t mode1_obj_list_y1[MODE1_GBA_OAM_COUNT];
+static int mode1_obj_list_count = -1;
+
+static void mode1_obj_prepare_frame(void) {
+    int n = 0;
+    for (int i = MODE1_GBA_OAM_COUNT - 1; i >= 0; --i) {
+        Mode1OAMAttr attr;
+        attr.attr0 = mode1_memory.oam_mem[i * 4];
+        attr.attr1 = mode1_memory.oam_mem[i * 4 + 1];
+        attr.attr2 = mode1_memory.oam_mem[i * 4 + 2];
+        /* Same visibility and vertical-extent rules as render_obj_line. */
+        if (mode1_oam_hidden(attr))
+            continue;
+        const uint8_t shape = mode1_oam_shape(attr);
+        if (shape >= 3)
+            continue;
+        int height = mode1_obj_heights[shape][mode1_oam_size(attr)];
+        if (mode1_oam_affine(attr) && mode1_oam_double_size(attr))
+            height *= 2;
+        int y = mode1_oam_y(attr);
+        if (y >= MODE1_GBA_HEIGHT)
+            y -= 256;
+        if (y + height <= 0 || y >= MODE1_GBA_HEIGHT)
+            continue;
+        mode1_obj_list[n] = (uint8_t)i;
+        mode1_obj_list_y0[n] = (int16_t)y;
+        mode1_obj_list_y1[n] = (int16_t)(y + height);
+        n++;
+    }
+    mode1_obj_list_count = n;
+}
+
 void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffer, uint8_t* priority_buffer) {
     const uint32_t obj_tile_base = 0x10000u;
     /* OBJ mosaic block dimensions for this line (MOSAIC is in the per-line IO
@@ -658,7 +700,9 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
     memset(virtuappu_mode1_obj_semitrans, 0, (size_t)mode1_frame_width);
     memset(virtuappu_mode1_obj_window, 0, (size_t)mode1_frame_width);
 
-    for (i = MODE1_GBA_OAM_COUNT - 1; i >= 0; --i) {
+    const int list_n = mode1_obj_list_count;
+    const int slots = list_n >= 0 ? list_n : MODE1_GBA_OAM_COUNT;
+    for (int k = 0; k < slots; ++k) {
         Mode1OAMAttr attr;
         uint8_t shape;
         uint8_t size;
@@ -688,6 +732,14 @@ void virtuappu_mode1_render_obj_line(int line, bool obj_1d, uint32_t* line_buffe
         int viewport_width;
         bool mosaic_x_on;
         int eff_line;
+
+        if (list_n >= 0) {
+            if (line < mode1_obj_list_y0[k] || line >= mode1_obj_list_y1[k])
+                continue;
+            i = mode1_obj_list[k];
+        } else {
+            i = MODE1_GBA_OAM_COUNT - 1 - k;
+        }
 
         attr.attr0 = mode1_memory.oam_mem[i * 4];
         attr.attr1 = mode1_memory.oam_mem[i * 4 + 1];
@@ -931,7 +983,8 @@ void virtuappu_mode1_composite_line(int line, uint32_t bg_layers[MODE1_GBA_BG_CO
     int i;
     int x;
     const int frame_width = mode1_frame_width;
-    uint32_t* const out_row = &virtuappu_frame_buffer[(size_t)line * (size_t)mode1_frame_pitch];
+    uint32_t* const out_row =
+        mode1_sink_active ? mode1_sink_row : &virtuappu_frame_buffer[(size_t)line * (size_t)mode1_frame_pitch];
 
     (void)bg_priority;
 
@@ -1582,12 +1635,18 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
 
     virtuappu_mode1_set_frame_geometry(ppu);
     const int frame_width = mode1_frame_width;
+    mode1_sink_active = virtuappu_mode1_line_sink != NULL && mode1_frame_width <= MODE1_GBA_WIDTH;
 
     dispcnt = virtuappu_mode1_io_read16(MODE1_IO_DISPCNT);
     if ((dispcnt & MODE1_DISP_FORCED_BLANK) != 0u) {
         for (line = 0; line < MODE1_GBA_HEIGHT; ++line) {
-            memset(&virtuappu_frame_buffer[(size_t)line * (size_t)mode1_frame_pitch], 0xFF,
-                   (size_t)mode1_frame_width * sizeof(uint32_t));
+            if (mode1_sink_active) {
+                memset(mode1_sink_row, 0xFF, (size_t)mode1_frame_width * sizeof(uint32_t));
+                virtuappu_mode1_line_sink(line, mode1_sink_row);
+            } else {
+                memset(&virtuappu_frame_buffer[(size_t)line * (size_t)mode1_frame_pitch], 0xFF,
+                       (size_t)mode1_frame_width * sizeof(uint32_t));
+            }
         }
 #ifdef TMC_FXCG_PPU_BENCH
         if (bench_active) {
@@ -1672,12 +1731,13 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
      * the ABGR LUTs once so the parallel per-pixel loops below do a single table
      * load instead of the rgb555->ABGR math. */
     virtuappu_mode1_publish_palette_luts();
+    mode1_obj_prepare_frame();
 #ifdef TMC_FXCG_PPU_BENCH
     if (bench_active)
         prof_leave_norec(bench_palette);
 #endif
 
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) if (!mode1_sink_active)
     for (line = 0; line < MODE1_GBA_HEIGHT; ++line) {
         /* Affine (mode 2) renders every scanline against the frame-start DISPCNT
          * (GBA latches BGMODE once per frame; matches the former mode2.c). The
@@ -1760,6 +1820,8 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
 #endif
 
         virtuappu_mode1_composite_line(line, bg_layers, NULL, obj_layer, obj_priority, line_dispcnt);
+        if (mode1_sink_active)
+            virtuappu_mode1_line_sink(line, mode1_sink_row);
 #ifdef TMC_FXCG_PPU_BENCH
         if (bench_active)
             prof_leave_norec(bench_composite);
@@ -1767,6 +1829,7 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
 
         virtuappu_mode1_io_thread_override = prev_override;
     }
+    mode1_obj_list_count = -1; /* other callers of render_obj_line scan OAM */
 #ifdef TMC_FXCG_PPU_BENCH
     if (bench_active) {
         FxcgPpuBench_RecordPpuStages(prof_time(bench_setup),

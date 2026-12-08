@@ -22,6 +22,13 @@ extern "C" {
 
 typedef void (*virtuappu_mode1_pre_line_fn)(int line);
 extern virtuappu_mode1_pre_line_fn virtuappu_mode1_pre_line_callback;
+/* Optional per-line output (fx-CG50): when set and the frame is no wider
+ * than the GBA's 240 pixels, each finished line goes to one reused row
+ * buffer and is passed here instead of being stored in
+ * virtuappu_frame_buffer, so the frontend can convert and scale it while
+ * it is still in cache. Called in line order; single-threaded only. */
+typedef void (*virtuappu_mode1_line_sink_fn)(int line, const uint32_t* row);
+extern virtuappu_mode1_line_sink_fn virtuappu_mode1_line_sink;
 
 /* PORT_WIDESCREEN_SPIKE: MODE1_GBA_WIDTH made overridable via
  * -DMODE1_GBA_WIDTH=N so the PC port can render wider frames. */

@@ -29,14 +29,20 @@ extern void VBlankIntr(void);
 #define OUT_H 224
 #define OUT_X ((FXCG_SCREEN_W - OUT_W) / 2)
 
-static u16 sSrcX[OUT_W];
 static u8 sSrcY[OUT_H];
+/* GBA line `line` becomes output rows sFirstY[line] .. + sRows[line] - 1
+ * (one or two: every five source lines become seven). */
+static u8 sFirstY[MODE1_GBA_HEIGHT];
+static u8 sRows[MODE1_GBA_HEIGHT];
 
 static void InitScaler(void) {
-    for (int x = 0; x < OUT_W; x++)
-        sSrcX[x] = (u16)(x * 5 / 7);
     for (int y = 0; y < OUT_H; y++)
         sSrcY[y] = (u8)(y * 5 / 7);
+    memset(sRows, 0, sizeof(sRows));
+    for (int y = OUT_H - 1; y >= 0; y--) {
+        sFirstY[sSrcY[y]] = (u8)y;
+        sRows[sSrcY[y]]++;
+    }
     Fxcg_Clear();
     /* Point the PPU at the game's GBA memories, as Port_PPU_Init does on the
      * PC; without this it renders its own empty defaults (a black screen).
@@ -47,6 +53,37 @@ static void InitScaler(void) {
 
 static inline u16 ToRgb565(u32 abgr) {
     return (u16)(((abgr & 0xF8u) << 8) | ((abgr >> 5) & 0x07E0u) | ((abgr >> 19) & 0x001Fu));
+}
+
+static int sLineSinkUsed;
+
+/* One 240-pixel ABGR line to 336 RGB565 pixels on one or two VRAM rows. Five
+ * source pixels become seven (x*5/7: s0 s0 s1 s2 s2 s3 s4); each source pixel
+ * is converted once. Same result as sampling x*5/7, y*5/7 per output pixel. */
+static void ScaleLine(int line, const uint32_t* row) {
+    int n = sRows[line];
+    if (n == 0)
+        return;
+    u16* dst = Fxcg_Vram() + sFirstY[line] * FXCG_SCREEN_W + OUT_X;
+    u16* d = dst;
+    for (int x = 0; x < MODE1_GBA_WIDTH; x += 5, row += 5, d += 7) {
+        u16 c0 = ToRgb565(row[0]), c1 = ToRgb565(row[1]), c2 = ToRgb565(row[2]);
+        u16 c3 = ToRgb565(row[3]), c4 = ToRgb565(row[4]);
+        d[0] = c0;
+        d[1] = c0;
+        d[2] = c1;
+        d[3] = c2;
+        d[4] = c2;
+        d[5] = c3;
+        d[6] = c4;
+    }
+    if (n > 1)
+        memcpy(dst + FXCG_SCREEN_W, dst, OUT_W * sizeof(u16));
+}
+
+static void ScaleLineSink(int line, const uint32_t* row) {
+    sLineSinkUsed = 1;
+    ScaleLine(line, row);
 }
 
 static void Present(void) {
@@ -66,27 +103,22 @@ static void Present(void) {
 #ifdef TMC_FXCG_PPU_BENCH
     FxcgPpuBench_PpuBegin();
 #endif
+    /* Each finished line is converted and scaled straight into VRAM
+     * (ScaleLine), so the PPU time below includes the scaler. */
+    sLineSinkUsed = 0;
+    virtuappu_mode1_line_sink = ScaleLineSink;
     virtuappu_render_frame();
+    virtuappu_mode1_line_sink = NULL;
 #ifdef TMC_FXCG_PPU_BENCH
     FxcgPpuBench_PpuEnd();
     FxcgPpuBench_ScaleBegin();
 #endif
 
-    const uint32_t* src = virtuappu_frame_buffer;
-    u16* vram = Fxcg_Vram();
-    int lastRow = -1;
-    for (int y = 0; y < OUT_H; y++) {
-        u16* dst = vram + y * FXCG_SCREEN_W + OUT_X;
-        if (sSrcY[y] == lastRow) {
-            const u16* prev = dst - FXCG_SCREEN_W;
-            for (int x = 0; x < OUT_W; x++)
-                dst[x] = prev[x];
-            continue;
-        }
-        lastRow = sSrcY[y];
-        const uint32_t* row = src + lastRow * MODE1_GBA_WIDTH;
-        for (int x = 0; x < OUT_W; x++)
-            dst[x] = ToRgb565(row[sSrcX[x]]);
+    if (!sLineSinkUsed) {
+        /* The PPU kept the frame in virtuappu_frame_buffer (wider than 240
+         * pixels): scale it here. */
+        for (int line = 0; line < MODE1_GBA_HEIGHT; line++)
+            ScaleLine(line, virtuappu_frame_buffer + line * MODE1_GBA_WIDTH);
     }
 #ifdef TMC_FXCG_PPU_BENCH
     FxcgPpuBench_ScaleEnd();
