@@ -131,6 +131,14 @@ little-endian host. Emulator PPU bench, title, `-Os` (emulator time, not
 hardware time): PPU 315,778 -> 187,186 us; BG 131,534 -> 85,888; MIX
 143,427 -> 58,922; OBJ about 40,000 unchanged.
 
+Hardware PPU bench (OS 3.20.0202, `Picori-PPU.g3a` sha256 8ba063b5dfa6b228...,
+`-Os`, CLK F1, 60-frame window, title sequence): PPU 120,293 us avg
+[82,647..128,844]; PREP 455, PAL 139; BG 58,172, OBJ 21,699, MIX 39,540;
+SCALE 14,926, LCD 11,052. The earlier run read PPU 186,976 [185,854..187,973],
+BG 77,617, OBJ 35,538, MIX 73,171. OBJ code did not change and the range is
+much wider, so this window probably caught a lighter part of the title
+sequence; the BG and MIX drops are not a like-for-like measure of the change.
+
 Saves: the hardware log after the rename fix showed no save write at all:
 the game gave up before writing, as it does when loading set saving
 disabled (file unreadable, not a recognised 8 KiB image, another region, or
