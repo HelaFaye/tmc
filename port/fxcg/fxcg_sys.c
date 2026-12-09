@@ -188,5 +188,9 @@ void Fxcg_WaitVBlank(void) {
 }
 
 int main(void) {
+    /* After SHIFT+EXIT (exit()), go to the main menu and start afresh when
+     * the add-in is opened again; without this the OS returns to the menu
+     * at once on every later launch. */
+    gint_setrestart(1);
     return Fxcg_GameMain();
 }
