@@ -146,6 +146,17 @@ a failed migration backup). Those reasons, a refused write, and a
 successful load now go to the boot log. The migration backup is `tmc.bak`
 on the calculator (one dot, like `tmc.tmp`).
 
+### 2026-12-09: bench timings in the log; SHIFT+EXIT quits
+
+Hardware log, newest build: three runs ended at frames 768, 161 and 7,337
+with no crash record; the user left each with MENU and then started another
+add-in, because SHIFT+EXIT did nothing. Log builds can now also be built
+with `TMC_FXCG_PPU_BENCH=ON`: every 60 frames the bench writes `bench
+frames a-b clk ..: ppu .. [min..max] prep pal bg obj mix scale lcd` to the
+log instead of drawing the overlay. SHIFT+EXIT now writes any pending save
+blocks and leaves through gint's `exit()` (`Fxcg_ReadButtons`). Emulator: the
+combined build logs the bench lines (emulator time).
+
 ### 2026-12-08: scaling merged into the line loop; per-frame sprite list
 
 Each finished line goes to a reused 240-pixel row and is converted and

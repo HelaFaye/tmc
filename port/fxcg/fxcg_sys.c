@@ -8,6 +8,7 @@
 #include <gint/display.h>
 #include <gint/gint.h>
 #include <gint/keyboard.h>
+#include <stdlib.h>
 #include <gint/timer.h>
 
 /* D-pad on the arrows; A = SHIFT, B = ALPHA, L = F1, R = F2, Select = F5,
@@ -22,11 +23,22 @@ static const struct {
     { KEY_DOWN, 1u << 7 },  { KEY_F2, 1u << 8 },    { KEY_F1, 1u << 9 },
 };
 
+/* SHIFT+EXIT (the OS's QUIT): write out any pending save blocks, then
+ * leave the add-in for the main menu. */
+static void Quit(void) {
+    extern void Port_Save_FrameTick(void);
+    Fxcg_BootLog("quit (SHIFT+EXIT)");
+    Port_Save_FrameTick();
+    exit(0);
+}
+
 uint16_t Fxcg_ReadButtons(void) {
     uint16_t held = 0;
     clearevents();
     if (keydown(KEY_MENU))
         gint_osmenu();
+    if (keydown(KEY_SHIFT) && keydown(KEY_EXIT))
+        Quit();
     for (unsigned i = 0; i < sizeof(sKeyMap) / sizeof(sKeyMap[0]); i++) {
         if (keydown(sKeyMap[i].key))
             held |= sKeyMap[i].bit;

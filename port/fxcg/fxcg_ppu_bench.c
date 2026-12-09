@@ -36,6 +36,11 @@ static uint32_t sWindowMin[BENCH_STAGE_COUNT];
 static uint32_t sWindowMax[BENCH_STAGE_COUNT];
 static unsigned sWindowFrames;
 
+/* Log builds (TMC_FXCG_BOOTLOG) write each window to PICORI.LOG instead of
+ * drawing the overlay, so the numbers come back as text. */
+extern void Fxcg_BootLog(const char* fmt, ...) __attribute__((weak));
+static unsigned sTotalFrames;
+
 static uint32_t sPublishedAvg[BENCH_STAGE_COUNT];
 static uint32_t sPublishedMin[BENCH_STAGE_COUNT];
 static uint32_t sPublishedMax[BENCH_STAGE_COUNT];
@@ -162,6 +167,9 @@ void FxcgPpuBench_RecordPpuStages(uint32_t setup_us, uint32_t palette_us,
 
 void FxcgPpuBench_DrawOverlay(void)
 {
+#ifdef TMC_FXCG_BOOTLOG
+    return; /* timings go to the log (FxcgPpuBench_FrameEnd) */
+#endif
     if (sInitFailed) {
         drect(0, 0, 302, 32, C_BLACK);
         dprint(4, 2, C_WHITE, "FXCG50 PPU BENCH");
@@ -218,6 +226,7 @@ void FxcgPpuBench_FrameEnd(void)
     }
 
     ++sWindowFrames;
+    ++sTotalFrames;
     if (sWindowFrames == BENCH_WINDOW_FRAMES) {
         for (i = 0; i < BENCH_STAGE_COUNT; ++i) {
             sPublishedAvg[i] = sWindowSum[i] / BENCH_WINDOW_FRAMES;
@@ -226,5 +235,13 @@ void FxcgPpuBench_FrameEnd(void)
         }
         sPublishedFrames = BENCH_WINDOW_FRAMES;
         sWindowFrames = 0;
+        if (Fxcg_BootLog)
+            Fxcg_BootLog("bench frames %u-%u clk %s: ppu %u [%u..%u] prep %u pal %u bg %u obj %u mix %u "
+                         "scale %u lcd %u us",
+                sTotalFrames - BENCH_WINDOW_FRAMES + 1, sTotalFrames, clock_label(),
+                sPublishedAvg[STAGE_PPU], sPublishedMin[STAGE_PPU], sPublishedMax[STAGE_PPU],
+                sPublishedAvg[STAGE_SETUP], sPublishedAvg[STAGE_PALETTE], sPublishedAvg[STAGE_BG],
+                sPublishedAvg[STAGE_OBJ], sPublishedAvg[STAGE_COMPOSITE], sPublishedAvg[STAGE_SCALE],
+                sPublishedAvg[STAGE_LCD]);
     }
 }
