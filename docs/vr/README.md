@@ -23,6 +23,14 @@ groups and templates use stable identities so corrections carry across every
 placement. Twinrova supplies its own Oracle source adapter and game semantics;
 the Minish Cap tile, collision, and projection rules are not shared.
 
+The shared object-presentation contract in `tools/vox/object_model.py`
+is the next layer above those adapter-owned results. It requires durable
+adapter-namespaced object IDs and keeps the scene master toggle, object opt-in,
+base mesh ref, optional relief mesh ref, and named profile separate from game
+semantics. Relief remains unavailable unless a derived asset has actually
+been generated; requests without one select the base mesh and report
+unavailable. See [15 — Shared geometry base](15-shared-geometry-core.md).
+
 The production mesh boundary is deliberately narrower than the reconstruction
 pipeline. `tools/vox/mesh.py` converts adapter-produced base-height/rise
 fields into textured quads with independent world and picture origins. It
@@ -86,7 +94,7 @@ reconstruction contract.
 | Runtime modules | `port/vr/` | `vr_world` snapshots `gMapTop`/`gMapBottom`, entities, palettes and BG VRAM, and writes `.tmcr` v4. `vr_anchor` is the camera anchor with tabletop, diorama and life scales. `vr_interp` interpolates entities (Link included) between game ticks. `vr_greedy_mesh` builds meshes from voxel grids. `vr_spritedump` rasterises sprite frames. `vr_debug_panel` is an ImGui panel that drives them all. |
 | Harvest | `tools/harvest_rooms.py`, `harvest_states.sh`, `harvest_night.sh` | Warp to each of the game's 842 rooms in turn and dump it, optionally at each story state (0–6 dungeons cleared). |
 | Decode and analysis | `tools/room_explore.py`, `extract_art.py`, `verify_art.py`, `shading.py`, `tilehints.py`, `survey_tiles.py`, `surfaces.py` (+ `gen_surfaces.py`, `surfaces_table.py`), `viewangle.py`, `decomp_labels.py`, `entity_catalogue.py` | Read dumps, rebuild the art, separate shading from colour, classify cells from the game's own collision and action tables, and name entities from the decomp headers. |
-| Geometry and reusable objects | `tools/vox/tiles.py`, `objects.py`, `assemble.py`, `levels.py`, `mesh.py` | Build a tile catalogue with stable tileset/layer/metatile keys, bind and classify reusable objects/templates, assemble accepted shapes and levels, then convert solved height/rise fields into textured quads. This tile/object/template approach supersedes the earlier independent per-pixel-column method documented in the historical design notes. |
+| Geometry and reusable objects | `tools/vox/tiles.py`, `objects.py`, `assemble.py`, `levels.py`, `mesh.py`, `object_model.py` | Build a tile catalogue with stable tileset/layer/metatile keys, bind and classify reusable objects/templates, assemble accepted shapes and levels, convert solved height/rise fields into textured quads, then describe stable object instances through the shared schema-v1 base/relief presentation model. The latter selects prebuilt asset references only; it does not generate relief or turn per-run segmentation labels into durable IDs. |
 | Legacy cell classification | `tools/tileid.py` | Earlier cell-level classifier retained for the original tilevox path. It is not the current reusable tile/object identity model; use `tools/vox/tiles.py` and [12 — Reassessment](12-reassessment.md) for that direction. |
 | Legacy cell review | `tools/tile_review.py`, `vr/tiles/overrides.txt` | Earlier per-room/cell override workflow for `tileid.py`/`tilevox.py`. Current reusable corrections belong to stable tile and template review identities in `tools/vox/`; see [12 — Reassessment](12-reassessment.md). |
 | Legacy per-area catalogue | `tools/tile_catalog.py` | Earlier per-area inventory retained for comparison. The current catalogue and stable tile identity work is in `tools/vox/tiles.py`; ROM-derived contact sheets remain local. |
