@@ -5,6 +5,7 @@ This branch is a VR/3D research fork of Project Picori. It reconstructs a three-
 ## 1. Read the branch's controlling documents
 - Start with `docs/vr/README.md`, `docs/vr/01-blueprint.md`, `docs/vr/02-implementation-plan.md`, `docs/vr/09-sprints.md`, and the latest reassessment/errata documents.
 - Read `docs/vr/12-reassessment.md` before changing tile/room reconstruction. It supersedes the earlier pixel-column-first assumptions where they conflict.
+- Read `docs/vr/15-shared-geometry-core.md` before changing cross-project mesh contracts or the common relief behavior.
 - Inspect the active branch, baseline commit, worktree, and the pinned Project Picori/upstream revision. Do not assume the `master` branch's current tree is this branch's source baseline.
 
 ## 2. ROM-derived asset policy
