@@ -29,6 +29,7 @@ This branch is a VR/3D research fork of Project Picori. It reconstructs a three-
 
 ## 5. Verification and performance
 - Run deterministic tool/unit tests for room parsing, tile IDs, collision/action interpretation, sprite decode, geometry constraints, mesh topology, and stable review-key behavior.
+- For changes to `tools/vox/mesh.py` or the canonical projection/reference rasterizer, run `python3 -m unittest discover -s tools/tests -p 'test_vox_projection.py' -v`. This ROM-free fixture pins mesh coordinates, texel placement, canonical projection, and the ability of turned views to distinguish known top/front primitives; it does not replace real-room turned-view review.
 - Rebuild the same reference rooms and object classes after changes. Preserve input hashes, commands, expected dimensions/face counts, and representative local-only renders.
 - Test the native game and renderer separately from the GBA reference behavior. Use mGBA for the latter only; it cannot validate the new 3D or VR renderer.
 - Benchmark with the same room/scene, camera, resolution, quality/LoD, runtime and build flags. Report warm-up, repetitions, median/spread, GPU/CPU and driver; do not compare to unrelated desktop glmark2 results.
@@ -42,6 +43,7 @@ This branch is a VR/3D research fork of Project Picori. It reconstructs a three-
 ## 7. Comparative 3D reference: Four Swords From the Past
 
 - Use [`docs/vr/13-four-swords-reference.md`](docs/vr/13-four-swords-reference.md) as a read-only comparative reference for projection cross-checks, immutable capture/render separation, camera-dependent visibility, sprite presentation fallbacks, renderer invariants, and regression-test design.
+- Use [`docs/vr/14-projection-regressions.md`](docs/vr/14-projection-regressions.md) for the synthetic, ROM-free projection tests and the separate real-scene review requirements.
 - The reference is [`inputloop/fourSwordsFromThePast`](https://github.com/inputloop/fourSwordsFromThePast). The comparison pins the reviewed reference revision and maps its coordinates explicitly: TMC `(x, depth, height)` corresponds to Four Swords `(x, y, z)`; both project picture row as `depth - height` / `y - z`.
 - This is not an authority for Minish Cap behavior and is not a source of voxelization rules. `docs/vr/12-reassessment.md` and `tools/vox/` remain authoritative for TMC reconstruction. A canonical camera image match is necessary projection evidence, never proof of valid geometry.
 - Prefer the transferable invariants: renderer consumes a synchronized read-only snapshot; enabling presentation does not alter gameplay state; canonical projection and turned-view geometry have separate tests; failures have explicit fallback behavior.
