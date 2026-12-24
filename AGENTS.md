@@ -30,7 +30,7 @@ This branch is a VR/3D research fork of Project Picori. It reconstructs a three-
 
 ## 5. Verification and performance
 - Run deterministic tool/unit tests for room parsing, tile IDs, collision/action interpretation, sprite decode, geometry constraints, mesh topology, and stable review-key behavior.
-- For changes to `tools/vox/mesh.py` or the canonical projection/reference rasterizer, run `python3 -m unittest discover -s tools/tests -p 'test_vox_projection.py' -v`. This ROM-free fixture pins mesh coordinates, texel placement, canonical projection, and the ability of turned views to distinguish known top/front primitives; it does not replace real-room turned-view review.
+- For changes to `tools/vox/mesh.py` or the canonical projection/reference rasterizer, run `python3 -m unittest discover -s tools/tests -p 'test_vox_*.py' -v`. This ROM-free fixture pins mesh coordinates, texel placement, canonical projection, and the ability of turned views to distinguish known top/front primitives; it does not replace real-room turned-view review.
 - Rebuild the same reference rooms and object classes after changes. Preserve input hashes, commands, expected dimensions/face counts, and representative local-only renders.
 - Test the native game and renderer separately from the GBA reference behavior. Use mGBA for the latter only; it cannot validate the new 3D or VR renderer.
 - Benchmark with the same room/scene, camera, resolution, quality/LoD, runtime and build flags. Report warm-up, repetitions, median/spread, GPU/CPU and driver; do not compare to unrelated desktop glmark2 results.
