@@ -77,16 +77,16 @@ until both consumers have real object geometry to exercise.
 
 ## Versioning and distribution
 
-During bootstrap, Picori owns the canonical primitive and Twinrova carries a
-small, attributed copy pinned to the exact Picori revision/blob. The copy
-must not silently diverge. A provenance test in Twinrova locks its current
-implementation body to the reviewed source.
+Picori owns the canonical mesh and object-presentation modules;
+Twinrova carries attributed copies pinned to exact Picori revisions/blobs.
+Twinrova's provenance tests lock both implementation bodies to their reviewed
+sources. Do not make Twinrova depend on Picori's full repository at runtime.
 
-Do not make Twinrova depend on Picori's full repository at runtime. Do not
-add a third repository or package yet: one low-level primitive is not enough
-evidence for a stable standalone library boundary. Extract a separate,
-game-neutral core only when both consumers need multiple common primitives
-or a versioned object/relief API.
+There are now two reusable operations and mirrored synthetic contracts, but
+neither adapter has yet exercised the object-presentation API with accepted
+game-derived object geometry. A standalone package may be considered only
+after both adapters use the two contracts with real stable object instances
+and a package boundary can be validated without importing either game adapter.
 
 Any future core revision must:
 - preserve GPL-3.0-or-later terms and attribution;
