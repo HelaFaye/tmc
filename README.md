@@ -22,13 +22,15 @@ objects. The in-game 3D/VR renderer is not built yet; the capture and
 fitting pipeline is.
 
 The `vr` branch also maintains the canonical, game-neutral surface mesh
-primitive consumed by [Project Twinrova](https://github.com/HelaFaye/oracles-disasm/tree/voxel).
-Only the low-level height/rise-field-to-quad builder is shared; Twinrova keeps
-its Oracle of Seasons room/state decoder, graphics and palette reconstruction,
-collision semantics, object identities, and GBC projection. See the
-[shared geometry contract](docs/vr/15-shared-geometry-core.md). Per-object
-relief is a planned, default-off presentation feature, not an implemented
-renderer feature.
+primitive and schema-v1 object-presentation selector consumed by
+[Project Twinrova](https://github.com/HelaFaye/oracles-disasm/tree/voxel).
+The common layer only converts solved surfaces to quads and selects between
+prebuilt base/relief asset references; it does not share game reconstruction
+semantics or generate relief geometry. Twinrova keeps its Oracle of Seasons
+room/state decoder, graphics and palette reconstruction, collision semantics,
+object identities, and GBC projection. See the
+[shared geometry and object-presentation contract](docs/vr/15-shared-geometry-core.md).
+The selector is implemented; relief mesh generation and UI are not.
 
 No ROM asset is ever distributed. Every model is generated on your machine
 from your own ROM, and all generated output is gitignored.
