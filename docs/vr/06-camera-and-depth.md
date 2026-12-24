@@ -5,6 +5,14 @@ pixel, how deep and how high the thing drawn there is. This note is what
 the drawings and the engine say about that, and how `tools/tilevox.py`
 uses it.
 
+> **Status (2026-12-24): TMC-specific projection reference.** The measured
+> Minish Cap camera relation and engine offsets remain Picori-owned and must
+> not be assumed by Twinrova. The per-pixel tooling references in this note
+> describe an earlier implementation path; current geometry reconstruction
+> uses the tile/object/template method in
+> [12 — Reassessment](12-reassessment.md), with the shared low-level mesh
+> boundary defined in [15](15-shared-geometry-core.md).
+
 ## The projection: one row per pixel of depth, one per pixel of height
 
 The engine places every sprite at
