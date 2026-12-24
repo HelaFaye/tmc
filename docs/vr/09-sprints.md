@@ -14,6 +14,14 @@ Each sprint ends the same way:
 blue house, the west ledge, Link's house inside and out, Hyrule Field
 around it, the castle garden, and the first dungeon room.
 
+> **Status (2026-12-24): historical sprint proposal.** This list is not a
+> current schedule or a claim that the named scenes/milestones are complete.
+> Current geometry work follows the reusable tile/object/template reassessment
+> in [12](12-reassessment.md); cross-project mesh behavior is specified in
+> [15 — Shared geometry base](15-shared-geometry-core.md). Re-plan remaining
+> content against current tool output and reviewed reference scenes before
+> treating any sprint as active.
+
 ## Done
 
 - **Depth model.** Anything drawn h px up stands h px further south. This
