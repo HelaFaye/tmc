@@ -135,14 +135,16 @@ error (`ModuleNotFoundError: No module named 'vox'`). The test now adds
 the repository's `tools/` directory to its import path; the corrected
 six-test run and the final documentation-head run both passed.
 
-Picori branch-head validation on
-`41490f5c16c3e3ecbb4510ebdf89757b414ce5d1` passed
-[workflow run #10](https://github.com/HelaFaye/tmc/actions/runs/51640683722):
-all 6 projection and shared-mesh tests passed. Twinrova branch-head
-validation on `833f010c01c794afeaa67c1473254caf11022f87` passed
-[workflow run #46](https://github.com/HelaFaye/oracles-disasm/actions/runs/51640657980):
-the source audit passed and all 26 structural, decoder, mesh, provenance,
-and shared-conformance tests passed.
+The Picori documentation sweep at commit
+`e61d5f565e3cc62146ad7abdc0ce8cbc7e7c5ce5` passed
+[workflow run #26](https://github.com/HelaFaye/tmc/actions/runs/51642044947):
+all 6 projection and shared-mesh tests passed. Twinrova's refreshed
+documentation at commit
+`ef3be33864e758332f7741055ed2def97eebb386` passed
+[workflow run #58](https://github.com/HelaFaye/oracles-disasm/actions/runs/51642127554):
+the Seasons source audit passed and all 26 structural, decoder, mesh,
+provenance, and shared-conformance tests passed. These are ROM-free checks;
+neither run claims original-image parity or 3D/relief correctness.
 
 These vectors validate the shared mesh primitive only. They do not establish
 game-specific projection, source decoding, collision semantics, relief
