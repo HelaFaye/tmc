@@ -6,9 +6,11 @@ on:
   pull_request:
     paths:
       - 'tools/vox/mesh.py'
+      - 'tools/vox/object_model.py'
       - 'tools/refcheck.py'
       - 'tools/tests/test_vox_projection.py'
       - 'tools/tests/test_vox_mesh_contract.py'
+      - 'tools/tests/test_vox_object_model.py'
       - 'docs/vr/**'
       - 'AGENTS.md'
       - '.github/workflows/vox-projection.yaml'
