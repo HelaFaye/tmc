@@ -1,5 +1,14 @@
 # 10 — The tile stage remade (`tools/vox/`)
 
+> **Status (2026-12-24): initial implementation note, superseded in part.**
+> This page records the first `tools/vox/` remake direction. Its per-pixel
+> shading/height explanation and "next" stage list are not the current source
+> of truth. Follow [12 — Reassessment](12-reassessment.md) for the later
+> tile catalogue, stable object grouping, whole-object assembly, level solving,
+> and current validation rules. The shared `mesh.py` primitive is only the
+> final surface-field-to-quad operation; see
+> [15 — Shared geometry base](15-shared-geometry-core.md).
+
 `tilevox.py` grew a fix at a time: tiles as the unit, two depth rules,
 hidden faces guessed from the screen, 132 constants each tuned on one
 room, and patches over patches (doc 08). `tools/vox/` starts again from
