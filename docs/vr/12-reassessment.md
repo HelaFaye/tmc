@@ -317,3 +317,50 @@ art).
 - *Offline and summaries.* Without the shared database (a local copy),
   reviews and notes save in the browser. "Export summary" writes every
   review and note, with links and replies, as Markdown and JSON.
+
+## Shared geometry and Twinrova (2026-12-24)
+
+The reusable code boundary is intentionally much smaller than Picori's
+reconstruction pipeline:
+
+- Picori owns the canonical `tools/vox/mesh.py` implementation. The reviewed
+  source pin is commit
+  `c9427e0ac4266cf7944666989dd3587943e4fbe2`, blob
+  `f7c8aa9283a95f8bbe58dde815984d2d36584aec`.
+- Twinrova vendors an attributed copy at `tools/twinrova/mesh.py`, with the
+  GPL-3.0-or-later notice and license retained. A provenance regression locks
+  the implementation body to this Picori pin.
+- The mirrored tests in
+  `tools/tests/test_vox_mesh_contract.py` and
+  Twinrova's `tools/twinrova/test_mesh_contract.py` exercise the same
+  world/texture-origin and UV contract, back/floor closure, and `open_` mask.
+  Keep their assertion bodies in sync and run both project workflows when the
+  contract changes.
+
+Only the deterministic conversion from an adapter-produced height/rise field
+to textured quad geometry is shared. Picori retains its Minish Cap tile keys,
+object binding, templates, collision/action interpretation, level solver, GBA
+projection, and renderer plans. Twinrova retains its Oracle of Seasons room
+and state decoding, graphics/VRAM/palette reconstruction, collision semantics,
+object identities, height solve, and independently calibrated GBC projection.
+Do not move game-specific labels, constants, parsers, or heuristics across
+that boundary.
+
+### Per-object relief is presentation, not reconstruction semantics
+
+Both projects reserve the same future behavior: a scene-level master toggle,
+independent per-stable-object overrides, optional strength/profile selection,
+and default-off behavior. Relief is a derived visual representation; the
+accepted base mesh remains available and unchanged. Disabling relief must
+restore the base presentation exactly, and relief must never modify collision,
+walkability, room/game state, source measurements, or the original-camera
+image path.
+
+This is a contract, not a current feature. Picori and Twinrova do not yet have
+a shared object/relief API or validated per-object relief renderer. Implement
+it only after both consumers have stable object identities and real accepted
+geometry; Twinrova additionally requires 2D Oracle room-image parity before
+geometry work can be accepted. See
+[15 — Shared geometry base](15-shared-geometry-core.md) and Twinrova's
+[geometry contract](https://github.com/HelaFaye/oracles-disasm/blob/voxel/docs/twinrova/03-shared-geometry-base.md).
+
