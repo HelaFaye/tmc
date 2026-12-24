@@ -34,6 +34,11 @@ This branch is a VR/3D research fork of Project Picori. It reconstructs a three-
 - Benchmark with the same room/scene, camera, resolution, quality/LoD, runtime and build flags. Report warm-up, repetitions, median/spread, GPU/CPU and driver; do not compare to unrelated desktop glmark2 results.
 - Extend existing CI and test workflows where possible. Do not add network-dependent or ROM-dependent jobs that cannot run reproducibly from permitted fixtures.
 
+## 6. Upstream and living guidance
+- Preserve the exact Project Picori baseline and review upstream game-code changes before porting them. A source change may alter room layouts, sprite tables, metatile identity, or collision semantics and invalidate derived reconstruction assumptions.
+- Preserve attribution for adapted capture/fitting code and third-party libraries.
+- Update the plan/progress/handoff and this AGENTS.md when verified reconstruction rules, asset policies, dependency pins, test tools, or renderer scope change. Remove obsolete pixel-based assumptions when the tile/template method supersedes them.
+
 ## 7. Comparative 3D reference: Four Swords From the Past
 
 - Use [`docs/vr/13-four-swords-reference.md`](docs/vr/13-four-swords-reference.md) as a read-only comparative reference for projection cross-checks, immutable capture/render separation, camera-dependent visibility, sprite presentation fallbacks, renderer invariants, and regression-test design.
@@ -43,8 +48,3 @@ This branch is a VR/3D research fork of Project Picori. It reconstructs a three-
 - Treat hinged walls, cutaways, faded scenery, and camera-facing sprite cards as presentation alternatives only. Do not let them replace coherent world geometry or the planned voxel character work.
 - Do not import Four Swords' SNES-specific structures, code, assets, or software rasterizer by default. Before any proposed code adaptation, check exact-file provenance, the file and bundled-component licenses/notices, and compatibility with this repository's licensing obligations.
 - The project's target remains PC 3D first, VR second, Vulkan 1.1 compatible, with no ray-tracing dependency. Any deviation requires an explicit revision to the controlling plan.
-
-## 6. Upstream and living guidance
-- Preserve the exact Project Picori baseline and review upstream game-code changes before porting them. A source change may alter room layouts, sprite tables, metatile identity, or collision semantics and invalidate derived reconstruction assumptions.
-- Preserve attribution for adapted capture/fitting code and third-party libraries.
-- Update the plan/progress/handoff and this AGENTS.md when verified reconstruction rules, asset policies, dependency pins, test tools, or renderer scope change. Remove obsolete pixel-based assumptions when the tile/template method supersedes them.
