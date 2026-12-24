@@ -5,6 +5,14 @@ Companion to `tmc-vr-voxel-blueprint.md`. That document establishes *where* to
 hook. This one specifies *what to build*, in what order, given the four
 decisions.
 
+> **Status (2026-12-24): historical proposal, not the active schedule.** Its
+> original voxel-character-first milestones, sequencing, and estimates predate
+> the tile/object/template reassessment. Use [12 — Reassessment](12-reassessment.md)
+> for the current reconstruction method and
+> [15 — Shared geometry base](15-shared-geometry-core.md) for the only current
+> cross-project code contract. PC 3D remains ahead of VR as a project goal; no
+> playable renderer or VR runtime is currently implemented.
+
 ---
 
 ## 0. What the four choices lock in
