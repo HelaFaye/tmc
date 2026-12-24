@@ -110,6 +110,29 @@ Any future core revision must:
 6. Consider a standalone shared package only after the interface has two
    working consumers.
 
+## Shared conformance suite
+
+Both consumers carry matching ROM-free conformance tests for the same
+surface-builder contract:
+
+- a flat 2×2 field preserves independent world and texture origins, quad
+  ordering, and texel-center UVs;
+- a raised row emits the expected back and floor closure faces;
+- the `open_` mask suppresses closure faces without changing the primary
+  surface quads.
+
+The mirrored tests live at
+`tools/tests/test_vox_mesh_contract.py` in Picori and
+`tools/twinrova/test_mesh_contract.py` in Twinrova. Update both when the
+shared behavior changes. Picori runs
+`python3 -m unittest discover -s tools/tests -p 'test_vox_*.py' -v`;
+Twinrova's source-audit workflow discovers all `test_*.py` tests in
+`tools/twinrova`.
+
+These vectors validate the shared mesh primitive only. They do not establish
+game-specific projection, source decoding, collision semantics, relief
+rendering, or runtime integration.
+
 ## Verification boundary
 
 Synthetic mesh tests prove only the low-level coordinate, UV, face, and
