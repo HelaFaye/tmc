@@ -6,6 +6,13 @@ proposes a better one. Written after a run of fixes in Hyrule Town, the castle
 garden and Hyrule Field, where each fix was checked in one room and several of
 them broke something else.
 
+> **Status (2026-12-24): historical audit.** This records failure modes in
+> the earlier `tilevox.py`/`tileid.py` pipeline. Its observations remain useful,
+> but its proposed pixel-oriented fixes are not the current method. The current
+> tile/object/template approach and verified progress are in
+> [12 — Reassessment](12-reassessment.md); the low-level reusable mesh boundary
+> is in [15 — Shared geometry base](15-shared-geometry-core.md).
+
 ## What the owner pointed out (October 2026)
 
 | Seen | What is wrong underneath |
