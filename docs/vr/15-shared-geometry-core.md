@@ -211,19 +211,20 @@ commit/blob.
 The first Picori workflow run on intermediate commit
 `a5ca5ebc5df73817e056f1f1430a7df94eb0d469` exposed a test-import-path
 error (`ModuleNotFoundError: No module named 'vox'`). The test now adds
-the repository's `tools/` directory to its import path; the corrected
-six-test run and the final documentation-head run both passed.
+the repository's `tools/` directory to its import path; all corrected
+subsequent runs passed.
 
-The Picori documentation sweep at commit
-`e61d5f565e3cc62146ad7abdc0ce8cbc7e7c5ce5` passed
-[workflow run #26](https://github.com/HelaFaye/tmc/actions/runs/51642044947):
-all 6 projection and shared-mesh tests passed. Twinrova's refreshed
-documentation at commit
-`ef3be33864e758332f7741055ed2def97eebb386` passed
-[workflow run #58](https://github.com/HelaFaye/oracles-disasm/actions/runs/51642127554):
-the Seasons source audit passed and all 26 structural, decoder, mesh,
-provenance, and shared-conformance tests passed. These are ROM-free checks;
-neither run claims original-image parity or 3D/relief correctness.
+The current Picori branch head
+`80162c17a304b4c4ff6349fd216519468dc6310f` passed
+[workflow run #38](https://github.com/HelaFaye/tmc/actions/runs/51644685120):
+all 15 ROM-free projection, mesh, and object-presentation tests passed.
+Twinrova branch head
+`d1012f3c5dbf55392f03f3d01bb1d28bc549b8f2` passed
+[workflow run #80](https://github.com/HelaFaye/oracles-disasm/actions/runs/51644897341):
+the Seasons source audit and all 37 tests passed, including mesh provenance
+and the mirrored schema-v1 object-presentation suite. These checks use
+synthetic presentation references and checked-in source data; they do not
+claim Oracle original-image parity or relief geometry correctness.
 
 The object-presentation conformance tests also run in both consumers.
 They validate schema-v1 identity, deterministic manifests, both-toggle
