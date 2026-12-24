@@ -129,6 +129,12 @@ shared behavior changes. Picori runs
 Twinrova's source-audit workflow discovers all `test_*.py` tests in
 `tools/twinrova`.
 
+The first Picori workflow run on intermediate commit
+`a5ca5ebc5df73817e056f1f1430a7df94eb0d469` exposed a test-import-path
+error (`ModuleNotFoundError: No module named 'vox'`). The test now adds
+the repository's `tools/` directory to its import path; the corrected
+six-test run and the final documentation-head run both passed.
+
 Picori branch-head validation on
 `41490f5c16c3e3ecbb4510ebdf89757b414ce5d1` passed
 [workflow run #10](https://github.com/HelaFaye/tmc/actions/runs/51640683722):
