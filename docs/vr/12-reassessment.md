@@ -334,8 +334,15 @@ reconstruction pipeline:
   `tools/tests/test_vox_mesh_contract.py` and
   Twinrova's `tools/twinrova/test_mesh_contract.py` exercise the same
   world/texture-origin and UV contract, back/floor closure, and `open_` mask.
-  Keep their assertion bodies in sync and run both project workflows when the
-  contract changes.
+- A second game-neutral operation now defines stable adapter-namespaced
+  object identity and default-off relief presentation selection in
+  `tools/vox/object_model.py`; Twinrova vendors it at
+  `tools/twinrova/object_model.py`. Its schema-v1 manifest and resolver select
+  only prebuilt base/relief references. The mirrored tests are
+  `tools/tests/test_vox_object_model.py` and
+  `tools/twinrova/test_object_model.py`.
+- Keep both pairs of mirrored tests synchronized and run both project
+  workflows whenever either shared contract changes.
 
 Only the deterministic conversion from an adapter-produced height/rise field
 to textured quad geometry is shared. Picori retains its Minish Cap tile keys,
@@ -348,19 +355,17 @@ that boundary.
 
 ### Per-object relief is presentation, not reconstruction semantics
 
-Both projects reserve the same future behavior: a scene-level master toggle,
-independent per-stable-object overrides, optional strength/profile selection,
-and default-off behavior. Relief is a derived visual representation; the
-accepted base mesh remains available and unchanged. Disabling relief must
-restore the base presentation exactly, and relief must never modify collision,
-walkability, room/game state, source measurements, or the original-camera
-image path.
+The shared schema-v1 presentation model is implemented, but relief geometry
+and UI are not. A scene-level master toggle and independent per-stable-object
+opt-ins select an already-built relief asset; both default off. A missing
+relief asset fails closed to the unchanged base mesh and is reported as
+unavailable. The model never mutates geometry, collision, walkability,
+room/game state, source measurements, or the original-camera image path.
 
-This is a contract, not a current feature. Picori and Twinrova do not yet have
-a shared object/relief API or validated per-object relief renderer. Implement
-it only after both consumers have stable object identities and real accepted
-geometry; Twinrova additionally requires 2D Oracle room-image parity before
-geometry work can be accepted. See
-[15 — Shared geometry base](15-shared-geometry-core.md) and Twinrova's
+Picori and Twinrova still need stable adapter-produced object identities and
+accepted base geometry before publishing real object-presentation manifests.
+Twinrova additionally requires 2D Oracle room-image parity before geometry
+work can be accepted. See [15 — Shared geometry base](15-shared-geometry-core.md)
+and Twinrova's
 [geometry contract](https://github.com/HelaFaye/oracles-disasm/blob/voxel/docs/twinrova/03-shared-geometry-base.md).
 
