@@ -11,7 +11,7 @@ It is deliberately not a replacement for the room review. A synthetic primitive 
 Run:
 
 ```sh
-python3 -m unittest discover -s tools/tests -p 'test_vox_projection.py' -v
+python3 -m unittest discover -s tools/tests -p 'test_vox_*.py' -v
 ```
 
 The test imports the production `vox.mesh.build` function and the camera/raster functions from `refcheck.py`. It uses only generated numeric geometry and synthetic RGB pixels; it does not load a ROM, capture, texture, mesh, or screenshot from the game.
@@ -23,6 +23,17 @@ It currently checks three independent invariants:
 3. **Turned-view discrimination.** A known level top and a known upright front occupy the same canonical 1×1 footprint, but have different projected areas at yaw ±35 / pitch 35. The test also checks their world-space face normals and left/right symmetry.
 
 The third test is intentionally a **test-harness capability check**, not an automatic quality score for arbitrary room geometry. A canonical projection match is still only a projection constraint.
+
+## Shared mesh conformance
+
+The same CI invocation also discovers
+`tools/tests/test_vox_mesh_contract.py`, which mirrors
+Twinrova's `tools/twinrova/test_mesh_contract.py`. Those ROM-free vectors
+pin three low-level mesh behaviors: independent world/texture origins and
+texel-center UVs, raised-row back/floor closure faces, and closure suppression
+through `open_`. Keep the assertion bodies identical across the two
+repositories. They test the shared mesh contract, not game-specific projection
+or object relief.
 
 ## Real-scene acceptance remains separate
 
