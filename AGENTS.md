@@ -6,6 +6,8 @@ This branch is a VR/3D research fork of Project Picori. It reconstructs a three-
 - Start with `docs/vr/README.md`, `docs/vr/01-blueprint.md`, `docs/vr/02-implementation-plan.md`, `docs/vr/09-sprints.md`, and the latest reassessment/errata documents.
 - Read `docs/vr/12-reassessment.md` before changing tile/room reconstruction. It supersedes the earlier pixel-column-first assumptions where they conflict.
 - Read `docs/vr/15-shared-geometry-core.md` before changing cross-project mesh contracts or the common relief behavior.
+- Keep `tools/tests/test_vox_mesh_contract.py` synchronized with Twinrova's `tools/twinrova/test_mesh_contract.py`: the assertion bodies are a shared conformance contract. Picori owns the canonical `tools/vox/mesh.py`; review and pin any implementation change here before updating Twinrova's attributed copy and provenance test.
+- Do not move Minish Cap tile/object/level semantics into the shared geometry layer. Per-object relief is a default-off presentation contract only; implement it against stable object identities and real accepted geometry, with a base-mesh/collision invariance test.
 - Inspect the active branch, baseline commit, worktree, and the pinned Project Picori/upstream revision. Do not assume the `master` branch's current tree is this branch's source baseline.
 
 ## 2. ROM-derived asset policy
