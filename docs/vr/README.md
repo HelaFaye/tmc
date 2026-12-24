@@ -1,19 +1,34 @@
 # TMC VR — a voxel port of The Legend of Zelda: The Minish Cap
 
-A fork of [Project Picori](https://github.com/999sian/tmc), which is a native
-PC port of *The Legend of Zelda: The Minish Cap*. This fork adds a voxel/VR
-layer: it reads the game's own room data, reconstructs three-dimensional
-shapes from the two-dimensional art, and renders the result as a world you
-can stand in.
+A reconstruction/3D research fork of [Project Picori](https://github.com/999sian/tmc)
+for *The Legend of Zelda: The Minish Cap*. It captures game-owned room and
+entity state, develops reusable tile/object geometry, and exports offline
+meshes for inspection.
 
-Based on Picori **v0.9.3** plus five later upstream commits (`64ab5d2`).
-Upstream stays a remote, and everything here lives on top of it.
+**Current status:** the `vr` branch has a tile/object/template-oriented
+reconstruction pipeline and a game-neutral textured surface-mesh primitive
+in `tools/vox/mesh.py`. The in-game 3D renderer and VR runtime are **not
+implemented**; offline mesh output and ROM-free geometry tests do not make
+this a playable 3D/VR port. The original capture/fitting notes below include
+historical paths and assumptions; the current reconstruction method is
+[the tile/object reassessment](12-reassessment.md), and the cross-project
+boundary is [the shared geometry contract](15-shared-geometry-core.md).
 
-**Where it stands:** the capture and fitting pipeline works and produces
-`.obj` meshes for rooms, whole areas and object classes (chests, torches,
-rocks). There is **no 3D or VR renderer in the game yet**; view the meshes
-in any OBJ viewer. The runtime modules in `port/vr/` are the groundwork for
-that renderer. See [What is not finished](#what-is-not-finished).
+## Current reconstruction method
+
+The current method treats **reusable tiles and objects/templates**, not
+independent picture pixels, as the units that receive geometry and review.
+Tile identity includes its tileset fingerprint, layer, and metatile; object
+groups and templates use stable identities so corrections carry across every
+placement. Twinrova supplies its own Oracle source adapter and game semantics;
+the Minish Cap tile, collision, and projection rules are not shared.
+
+The production mesh boundary is deliberately narrower than the reconstruction
+pipeline. `tools/vox/mesh.py` converts adapter-produced base-height/rise
+fields into textured quads with independent world and picture origins. It
+does not classify tiles, interpret collision, group objects, solve heights,
+or choose a camera. The original-camera match is a projection constraint;
+world-space checks and fixed turned views are separate geometry gates.
 
 ## The rule that shapes everything
 
@@ -61,7 +76,7 @@ what the decompilation calls them, so a pit is a pit because the game says
 | Runtime modules | `port/vr/` | `vr_world` snapshots `gMapTop`/`gMapBottom`, entities, palettes and BG VRAM, and writes `.tmcr` v4. `vr_anchor` is the camera anchor with tabletop, diorama and life scales. `vr_interp` interpolates entities (Link included) between game ticks. `vr_greedy_mesh` builds meshes from voxel grids. `vr_spritedump` rasterises sprite frames. `vr_debug_panel` is an ImGui panel that drives them all. |
 | Harvest | `tools/harvest_rooms.py`, `harvest_states.sh`, `harvest_night.sh` | Warp to each of the game's 842 rooms in turn and dump it, optionally at each story state (0–6 dungeons cleared). |
 | Decode and analysis | `tools/room_explore.py`, `extract_art.py`, `verify_art.py`, `shading.py`, `tilehints.py`, `survey_tiles.py`, `surfaces.py` (+ `gen_surfaces.py`, `surfaces_table.py`), `viewangle.py`, `decomp_labels.py`, `entity_catalogue.py` | Read dumps, rebuild the art, separate shading from colour, classify cells from the game's own collision and action tables, and name entities from the decomp headers. |
-| Tiles | `tools/tilevox.py` | Identify every cell's drawing, voxelate each distinct drawing once (one textured column per pixel, relief from its shading), and place it on the cell's height, with drawn front faces where the ground drops; flights of steps built as the drawn steps up to a raised landing; doorways carved into walls as tall as their drawn arches; buildings as volumes with domed or gabled roofs; tall grass as blades; braziers and torches, found by their flames, as upright silhouettes; the top layer (roofs, bridge decks, fence tops) as cut-out tiles lifted like the terrain overlay, tree crowns in their terrain shape. |
+| Geometry and reusable objects | `tools/vox/tiles.py`, `objects.py`, `assemble.py`, `levels.py`, `mesh.py` | Build a tile catalogue with stable tileset/layer/metatile keys, bind and classify reusable objects/templates, assemble accepted shapes and levels, then convert solved height/rise fields into textured quads. This tile/object/template approach supersedes the earlier independent per-pixel-column method documented in the historical design notes. |
 | Tile identification | `tools/tileid.py` | Say what every cell is -- bush, sapling, rock, stump, mushroom, planter, signpost, foliage (hedges, field trees), flowers -- from the game's tile types, the cut-or-lift collision (0x1D) and its action, and the drawing; `tilevox.py` gives each family its shape. `--sheet` draws every family's drawings for checking. |
 | Tile review | `tools/tile_review.py`, `vr/tiles/overrides.txt` | Refining by hand: `tile_review.py DUMPS AA_RR --cells x0,y0,x1,y1` draws a room with every cell labelled (coordinates, family or role, height, tile type); a wrong guess or a height the drawing cannot tell goes into `overrides.txt` by cell, rectangle or tile type (`03_01 38,24 family=stump`, `34_17 7,2 height=0`, `a3 type=0x70 family=-`), and both `tileid.py` and `tilevox.py` apply it. `--text` prints the grid instead. |
 | Tile catalogue | `tools/tile_catalog.py` | Every tile in the game at once: for each area's metatiles (an 8bpp room's cells each), Picori's type and surface, the family or terrain role the tile stage gives it, and how the camera shows it (top, front, back, side, wall, object; `06-camera-and-depth.md`). A tile the rooms disagree about is flagged for `tile_verify`. Writes `vr/tiles/catalogue/` (ignored); `--sheet` adds a contact sheet per area, your ROM's art, to keep local. |
@@ -70,7 +85,7 @@ what the decompilation calls them, so a pit is a pit because the game says
 | Fitting | `tools/shapefit.py`, `mk_manifests.py`, `verify_fits.py`, `hull_carve.py`, `fit_link.py` | Turn drawn objects into solids (chests, torches, boulders, stumps, trees, lotus, buildings, stairs), check their sizes, and carve sprite hulls. |
 | Manifests | `vr/objects/*.scene`, `vr/world/*.txt` | Coordinates, material indices and authored heights only. No art. |
 | Drivers | `tools/rebuild_all.sh`, `tools/voxelate_all.sh` | Run objects, rooms and whole areas end to end. |
-| Checks | `tools/verify_repro.py`, `tools/verify_fits.py`, `tools/src/vr_meshtest/main.c`, `tools/test_viewer.js` | Output is byte-for-byte reproducible from a ROM; fitted objects are the right size; the greedy mesher's winding; the viewer's parser and camera. |
+| Checks | `tools/tests/test_vox_projection.py`, `tools/tests/test_vox_mesh_contract.py`, and the project review tools | ROM-free camera/mesh conformance is covered by CI; real-room geometry still requires local source-derived review from the original and turned views. The shared mesh assertions are mirrored in Twinrova. |
 | Viewers | `tools/flat-viewer.html`, `tools/world-viewer.html` | Open in a browser and drop in `.tmcr` dumps or generated `.obj` meshes to inspect them in 3D. Both it and the game's 3D view thin whatever hides the marker, Link or an enemy, from any angle ([06](06-camera-and-depth.md)). |
 | Build | `xmake-vr.lua`, `requirements.txt` | The `vr` option and the Python dependencies. |
 
