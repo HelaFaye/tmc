@@ -1,0 +1,39 @@
+name: Voxel projection regressions
+
+on:
+  push:
+    branches: [vr]
+  pull_request:
+    paths:
+      - 'tools/vox/mesh.py'
+      - 'tools/refcheck.py'
+      - 'tools/tests/test_vox_projection.py'
+      - 'docs/vr/**'
+      - 'AGENTS.md'
+      - '.github/workflows/vox-projection.yaml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  projection:
+    name: ROM-free projection and mesh tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@34e114876a0bac45b974a628896c90dbdf5c8095 # v4
+
+      - name: Create isolated Python environment
+        run: python3 -m venv .ci-venv
+
+      - name: Install pinned test dependencies
+        run: |
+          .ci-venv/bin/python -m pip install --disable-pip-version-check --no-cache-dir \
+            'numpy==2.5.3' 'Pillow==12.3.0'
+
+      - name: Run voxel projection regressions
+        run: |
+          .ci-venv/bin/python -m unittest discover \
+            -s tools/tests -p 'test_vox_projection.py' -v
