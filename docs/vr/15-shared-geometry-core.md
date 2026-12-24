@@ -1,6 +1,6 @@
 # 15 — Shared geometry base
 
-**Status:** initial cross-project contract, version 0.1  
+**Status:** shared geometry and object-presentation contract, version 0.2  
 **Canonical source during the bootstrap phase:** `HelaFaye/tmc:vr`  
 **Reviewed revision:** `c9427e0ac4266cf7944666989dd3587943e4fbe2`  
 **Canonical file:** `tools/vox/mesh.py`  
@@ -96,6 +96,54 @@ Any future core revision must:
 - be adopted with reviewed diffs and pinned commits, not an unreviewed
   floating branch dependency.
 
+## Shared object identity and relief presentation API (schema v1)
+
+The second reusable operation is a game-neutral object-presentation model in
+`tools/vox/object_model.py`. Twinrova carries its attributed copy at
+`tools/twinrova/object_model.py`. The reviewed Picori source is commit
+`72d19e038dfb55255522d9cfed26f7520546ded3`, blob
+`5c8b72b040a179ea9b35a506072a706f34c0e4af`. Twinrova's
+`test_mesh_provenance.py` pins the implementation body and NOTICE records
+the source revision and GPL-3.0-or-later attribution.
+
+The API intentionally contains presentation metadata only:
+
+- `StableObjectIdentity(adapter, key)`: a durable, adapter-namespaced object
+  instance identity. The adapter owns the key. It must not be a per-run
+  connected-component label, renderer allocation, transient selection index,
+  or room-crop index.
+- `ObjectPresentation`: the stable identity, a required `base_mesh_ref`,
+  optional `relief_mesh_ref`, object-level `relief_enabled` (default
+  `false`), and optional named `relief_profile`.
+- `ScenePresentation`: the scene-wide `relief_enabled` master switch,
+  default `false`.
+- `resolve_mesh(object, scene)`: selects the derived relief reference only
+  when both the scene master and object opt-in are enabled. Otherwise it
+  selects the unchanged base reference. If relief is requested but no
+  `relief_mesh_ref` exists, it fails closed to the base reference and reports
+  `relief_available=false`; callers must expose that unavailable state.
+- `create_manifest` / `parse_manifest`: deterministic, versioned JSON
+  interchange (schema version 1) with unique object identities per scene.
+
+The model does **not** discover objects, generate relief geometry, own a
+renderer/UI, or carry collision, traversal, source-state, or measured-geometry
+fields. Each adapter must establish accepted geometry and stable instance
+identities before publishing these records. The selectors only choose between
+already-produced asset references; they do not mutate either mesh.
+
+The room-local integer labels returned by Picori's current
+`tools/vox/objects.py` are segmentation results, not durable object IDs.
+Do not persist them as `StableObjectIdentity.key`. Picori must derive any
+durable key from its stable source/template or authored object catalogue.
+Twinrova must derive its keys from a verified Oracle object/placement model,
+after image parity and semantic reconstruction.
+
+The tests `tools/tests/test_vox_object_model.py` and
+Twinrova's `tools/twinrova/test_object_model.py` mirror the same assertions.
+Keep their test bodies and the canonical/vendor implementation aligned.
+This is the first reusable object-level operation; it is not evidence that
+either project has completed object-level relief rendering.
+
 ## Migration order
 
 1. Keep the current mesh primitive pinned and regression-tested.
@@ -103,12 +151,13 @@ Any future core revision must:
    TMC-specific logic into the shared layer.
 3. Complete Twinrova's original 2D room reconstruction and GBC projection
    calibration before connecting decoded rooms to geometry.
-4. Define a typed mesh/object interface only when actual consumer needs show
-   which fields and operations belong in the common layer.
-5. Add per-object relief as an opt-in derived surface and prove that disabling
-   it leaves base geometry and collision unchanged.
-6. Consider a standalone shared package only after the interface has two
-   working consumers.
+4. Adopt the versioned object-presentation API only after each adapter
+   supplies stable object-instance identities and accepted base mesh refs.
+5. Generate relief as a separate derived asset only for accepted objects;
+   keep the base mesh and collision/state untouched, and prove the selector
+   returns the base asset when either toggle is off.
+6. Consider a standalone shared package only after both consumers exercise
+   the mesh and object-presentation contracts with real adapter data.
 
 ## Shared conformance suite
 
@@ -145,6 +194,12 @@ documentation at commit
 the Seasons source audit passed and all 26 structural, decoder, mesh,
 provenance, and shared-conformance tests passed. These are ROM-free checks;
 neither run claims original-image parity or 3D/relief correctness.
+
+The object-presentation conformance tests also run in both consumers.
+They validate schema-v1 identity, deterministic manifests, both-toggle
+selection, object opt-out, default-off behavior, and fail-closed selection
+when a requested relief asset is absent. They use synthetic references only;
+they do not establish stable game-object extraction or relief geometry.
 
 These vectors validate the shared mesh primitive only. They do not establish
 game-specific projection, source decoding, collision semantics, relief
