@@ -43,29 +43,34 @@ derived works; they live in a local cache and are excluded in `.gitignore`.
 What is committed is the code that regenerates them, plus manifests that
 record only coordinates and material indices.
 
-## How a shape gets made
+## How geometry is reconstructed
 
-The art gives one view of each object, so depth has to be recovered rather
-than read. Two signals do most of the work, and both come from the original
-artists:
+1. **Identify reusable source units.** A tile key includes the area's
+   tileset fingerprint, layer, and metatile identity. The catalogue records
+   its uses and an initial semantic class without collapsing visually similar
+   tiles from different source contexts.
+2. **Identify stable objects and templates.** Repeated tiles are grouped into
+   things such as trees, hedges, houses, pillars, and furniture. Reviews attach
+   to stable tile/template identities so a correction applies at every
+   placement, not only one room crop.
+3. **Solve geometry from multiple evidence sources.** Shading, outlines,
+   collision/action data, room levels, and repeated placements provide
+   separate evidence. Measured facts, source-backed rules, derived heights,
+   hand-authored overrides, and hypotheses remain distinguishable.
+4. **Build and validate whole structures.** The assembler produces coherent
+   object and room geometry. Checks must be able to fail on floating or buried
+   objects, invalid levels, incorrect water/void behavior, and broken stairs
+   or connected structures. Matching the original camera is necessary but not
+   sufficient; fixed turned views are a separate acceptance check.
+5. **Mesh the accepted surfaces.** `tools/vox/mesh.py` converts solved
+   base-height/rise fields into textured quads. It does not perform the
+   semantic classification, object grouping, collision interpretation, height
+   solve, or camera calibration.
 
-- **Black outlines** mark oblique angle transitions — the artist drew a line
-  where one surface turns into another — so the outline is a map of an
-  object's edges in three dimensions.
-- **Shading** tracks orientation under a fixed light from the north-west and
-  above. Verified against collision data, which is stored separately from any
-  palette so the test is not circular: blocked cells average 0.490 brightness
-  against 0.770 for open floor, and blocked is darker in 98.7% of 78 rooms.
-
-The camera is measured, not assumed. A floor tile is 16 world units deep and
-drawn 16 rows tall at zero height; the chest is drawn 16 rows, being 9 of
-body and 7 of lid deck. Both give `drawn = height + depth` — a 45° oblique.
-`tools/viewangle.py` is the single source for this.
-
-Where the art cannot answer a question, the *game* often can.
-`tools/surfaces.py` reads each cell's collision and action bytes and looks up
-what the decompilation calls them, so a pit is a pit because the game says
-`FX_FALL_DOWN`. That matters: a pit built as a solid is a floor over a hole.
+The method and the verified state of its implementation are maintained in
+[12 — Reassessment](12-reassessment.md). Earlier pixel-column and rule-patching
+approaches remain documented as historical failure analysis, not the current
+reconstruction contract.
 
 ## What this fork adds
 
@@ -80,13 +85,13 @@ what the decompilation calls them, so a pit is a pit because the game says
 | Tile identification | `tools/tileid.py` | Say what every cell is -- bush, sapling, rock, stump, mushroom, planter, signpost, foliage (hedges, field trees), flowers -- from the game's tile types, the cut-or-lift collision (0x1D) and its action, and the drawing; `tilevox.py` gives each family its shape. `--sheet` draws every family's drawings for checking. |
 | Tile review | `tools/tile_review.py`, `vr/tiles/overrides.txt` | Refining by hand: `tile_review.py DUMPS AA_RR --cells x0,y0,x1,y1` draws a room with every cell labelled (coordinates, family or role, height, tile type); a wrong guess or a height the drawing cannot tell goes into `overrides.txt` by cell, rectangle or tile type (`03_01 38,24 family=stump`, `34_17 7,2 height=0`, `a3 type=0x70 family=-`), and both `tileid.py` and `tilevox.py` apply it. `--text` prints the grid instead. |
 | Tile catalogue | `tools/tile_catalog.py` | Every tile in the game at once: for each area's metatiles (an 8bpp room's cells each), Picori's type and surface, the family or terrain role the tile stage gives it, and how the camera shows it (top, front, back, side, wall, object; `06-camera-and-depth.md`). A tile the rooms disagree about is flagged for `tile_verify`. Writes `vr/tiles/catalogue/` (ignored); `--sheet` adds a contact sheet per area, your ROM's art, to keep local. |
-| The game's 3D view | `tools/voxel_shapes.py`, `assets/voxel_shapes.json`, `build.py` | Picori's in-game 3D view (`port/port_voxel.cpp`) guesses each tile's shape from collision alone and takes per-area fixes from `voxel_shapes.json` (F8). This writes them from the tile stage for the whole game: props (bushes, rocks, pots, stumps, fences, signs) as standing cards, partly solid walls, canopy edges and roofs as blocks, where the view's own guess differs (its lone-tile props included, so nothing it already does is repeated); water and holes stay the view's. Same format as the game's own save: area and tile-type keys as decimal strings, sorted, 2-space indent; `wall` is left out (optional in the loader: the default, 2). `build.py` ships it into `dist/`, merged under the player's own copy (their edits win). Tile type numbers and shape names only. The wall height per area is not written yet: the heights give a wall cell its class height, not its drawn front. |
+| Experimental shape presets | `tools/voxel_shapes.py`, `assets/voxel_shapes.json` (where present) | Legacy collision-based shape hints and per-area overrides for the experimental viewport. These are not a production renderer or the current source of truth for reconstruction geometry; the in-game 3D/VR renderer remains unimplemented. |
 | Room captures | `tools/room_capture.py`, `port/port_repro_roomcap.c` | Rooms as the running game shows them, sprites and all. One game session tours every view of the rooms asked for (`TMC_ROOMCAP_TOUR`), clean (the game's own HUD hide flags, Link not drawn, dialogue advanced), each capture placed where the game's camera was; the tool assembles each room, leaving out what moves and the cloud shadows, and marks what sprites draw. Writes `vr/captures/` (ignored). `tilevox.py` builds from it where it exists. The process: [07-room-captures.md](07-room-captures.md). |
 | Fitting | `tools/shapefit.py`, `mk_manifests.py`, `verify_fits.py`, `hull_carve.py`, `fit_link.py` | Turn drawn objects into solids (chests, torches, boulders, stumps, trees, lotus, buildings, stairs), check their sizes, and carve sprite hulls. |
 | Manifests | `vr/objects/*.scene`, `vr/world/*.txt` | Coordinates, material indices and authored heights only. No art. |
 | Drivers | `tools/rebuild_all.sh`, `tools/voxelate_all.sh` | Run objects, rooms and whole areas end to end. |
 | Checks | `tools/tests/test_vox_projection.py`, `tools/tests/test_vox_mesh_contract.py`, and the project review tools | ROM-free camera/mesh conformance is covered by CI; real-room geometry still requires local source-derived review from the original and turned views. The shared mesh assertions are mirrored in Twinrova. |
-| Viewers | `tools/flat-viewer.html`, `tools/world-viewer.html` | Open in a browser and drop in `.tmcr` dumps or generated `.obj` meshes to inspect them in 3D. Both it and the game's 3D view thin whatever hides the marker, Link or an enemy, from any angle ([06](06-camera-and-depth.md)). |
+| Viewers | `tools/flat-viewer.html`, `tools/world-viewer.html` | Browser-based inspection of local `.tmcr` dumps and generated `.obj` meshes. These viewers are not an in-game renderer and do not prove runtime or VR integration. |
 | Build | `xmake-vr.lua`, `requirements.txt` | The `vr` option and the Python dependencies. |
 
 ## Setup
@@ -129,6 +134,11 @@ That is enough for capture. The live ImGui panel (collision grid, entity
 table, anchor controls) also needs `VrDebug_Tick()` called once per tick and
 `VrDebug_DrawPanel()` called from the ImGui overlay; the exact call sites are
 listed at the top of `port/vr/vr_debug_panel.cpp`.
+
+> **Legacy capture/mesh recipe:** The commands and output layout in this
+> section document the existing ROM capture/export path. They do not replace
+> the current tile/object/template reconstruction contract in
+> [12 — Reassessment](12-reassessment.md), nor do they imply a playable renderer.
 
 ## Pipeline
 
@@ -219,6 +229,11 @@ See `THIRD-PARTY-LICENSES.md` for the full upstream list.
 ## What is not finished
 
 Kept here because a README that only lists successes is misleading.
+
+> The limitations below include observations from earlier capture and fitting
+> passes. Recheck counts and tool behavior against the current branch before
+> treating them as current measurements. The absence of an in-game 3D/VR
+> renderer remains a current limitation.
 
 **Pipeline and build**
 
