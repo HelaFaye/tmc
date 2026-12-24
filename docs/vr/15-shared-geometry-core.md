@@ -129,6 +129,15 @@ shared behavior changes. Picori runs
 Twinrova's source-audit workflow discovers all `test_*.py` tests in
 `tools/twinrova`.
 
+Picori branch-head validation on
+`41490f5c16c3e3ecbb4510ebdf89757b414ce5d1` passed
+[workflow run #10](https://github.com/HelaFaye/tmc/actions/runs/51640683722):
+all 6 projection and shared-mesh tests passed. Twinrova branch-head
+validation on `833f010c01c794afeaa67c1473254caf11022f87` passed
+[workflow run #46](https://github.com/HelaFaye/oracles-disasm/actions/runs/51640657980):
+the source audit passed and all 26 structural, decoder, mesh, provenance,
+and shared-conformance tests passed.
+
 These vectors validate the shared mesh primitive only. They do not establish
 game-specific projection, source decoding, collision semantics, relief
 rendering, or runtime integration.
