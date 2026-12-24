@@ -2,9 +2,14 @@
 """ROM-free conformance vectors for the shared Picori/Twinrova mesh contract."""
 from __future__ import annotations
 
+import sys
 import unittest
+from pathlib import Path
 
 import numpy as np
+
+TOOLS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(TOOLS))
 
 from vox.mesh import build as build_mesh
 
