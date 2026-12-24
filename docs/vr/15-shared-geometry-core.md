@@ -58,22 +58,23 @@ code and must not be copied into Twinrova as if they described Oracle data.
 
 ## Per-object relief: shared presentation contract
 
-Relief is a derived presentation layer, not a change to source geometry or
-gameplay collision. When implemented, both projects should expose the same
-observable behavior:
+Relief is a derived presentation layer, not a change to source geometry
+or gameplay collision. The shared selector and manifest behavior are now
+implemented in `object_model.py`:
 
-1. A scene-level master toggle enables or disables relief presentation.
-2. Each stable reconstructed object can independently opt in or out.
-3. An object may select a relief profile/strength; the default is disabled.
-4. The unmodified base mesh remains available and unchanged.
-5. With relief disabled, the ordinary mesh and original-camera image path
-   remain unchanged. Relief must not modify collision, walkability, room
-   state, or source-derived measurements.
+1. A scene-level master toggle and per-object opt-in must both be enabled.
+2. Both switches default off; an object can carry an optional named profile.
+3. The unmodified base mesh reference remains available and unchanged.
+4. If relief is requested but no derived relief reference exists, selection
+   fails closed to the base reference and reports the relief as unavailable.
+5. Relief selection never changes collision, walkability, room state,
+   measurements, or the original-camera reconstruction.
 
 The stable object key is supplied by the game adapter. A transient crop,
-viewer selection index, or renderer allocation must not become the durable
-identity. The exact relief profile representation is intentionally deferred
-until both consumers have real object geometry to exercise.
+viewer selection index, room-local segmentation label, or renderer allocation
+must not become the durable identity. The named profile's geometry semantics,
+the relief asset generator, and viewer/UI controls remain deferred until both
+consumers have accepted object geometry to exercise them.
 
 ## Versioning and distribution
 
@@ -124,6 +125,27 @@ The API intentionally contains presentation metadata only:
   `relief_available=false`; callers must expose that unavailable state.
 - `create_manifest` / `parse_manifest`: deterministic, versioned JSON
   interchange (schema version 1) with unique object identities per scene.
+
+Example schema-v1 manifest (references are illustrative, not generated assets):
+
+```json
+{
+  "schema_version": 1,
+  "scene": { "relief_enabled": false },
+  "objects": [
+    {
+      "identity": {
+        "adapter": "picori.tmc",
+        "key": "template:tree-oak:instance:field-west-01"
+      },
+      "base_mesh_ref": "base/field-west/tree-01.obj",
+      "relief_mesh_ref": null,
+      "relief_enabled": false,
+      "relief_profile": null
+    }
+  ]
+}
+```
 
 The model does **not** discover objects, generate relief geometry, own a
 renderer/UI, or carry collision, traversal, source-state, or measured-geometry
@@ -177,6 +199,14 @@ shared behavior changes. Picori runs
 `python3 -m unittest discover -s tools/tests -p 'test_vox_*.py' -v`;
 Twinrova's source-audit workflow discovers all `test_*.py` tests in
 `tools/twinrova`.
+
+The mirrored object-presentation tests are
+`tools/tests/test_vox_object_model.py` and
+`tools/twinrova/test_object_model.py`. They cover schema-v1 round-trip and
+determinism, unique stable IDs, default-off behavior, scene/object toggle
+composition, and missing-relief fallback. Twinrova's provenance regression
+also pins the object-model implementation body to the exact Picori source
+commit/blob.
 
 The first Picori workflow run on intermediate commit
 `a5ca5ebc5df73817e056f1f1430a7df94eb0d469` exposed a test-import-path
