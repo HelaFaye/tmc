@@ -7,6 +7,15 @@ correction is marked **[CORRECTION]**.
 
 ---
 
+> **Status (2026-12-24): historical architecture investigation.** This document
+> preserves the initial feasibility analysis and early runtime proposal; it is
+> not the current reconstruction algorithm or an implementation-status report.
+> For the current tile/object/template reconstruction method, follow
+> [12 — Reassessment](12-reassessment.md). For the Picori/Twinrova reusable
+> geometry boundary and relief contract, follow
+> [15 — Shared geometry base](15-shared-geometry-core.md). The original 3D/VR
+> runtime remains unimplemented.
+
 ## 0. Executive summary
 
 The goal — a voxelized, stereoscopic, head-tracked Minish Cap — is achievable,
